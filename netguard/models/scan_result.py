@@ -18,3 +18,4 @@ class ScanResult:
     state: ScanState
     response_time: float | None = None
     error: str | None = None
+    service: str | None = None

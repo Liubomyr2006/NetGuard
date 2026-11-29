@@ -5,3 +5,6 @@ venv/
 .env
 .vscode/
 scan_results.json
+/build/
+/dist/
+/NetGuard.spec

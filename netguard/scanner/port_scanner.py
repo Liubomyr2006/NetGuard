@@ -1,41 +1,79 @@
+import math
 import socket
 import time
-import math
-
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from ..models import ScanResult, ScanState
 
 
-def scan_port(
-        host: str,
-        port: int,
-        timeout: float = 1.0,
-    ) -> ScanResult:
+def _validate_host(host: str) -> str:
+    if not isinstance(host, str) or not host.strip():
+        raise ValueError("Host cannot be empty")
 
-    if not host:
-        raise ValueError("Host Cannot be empty")
+    return host.strip()
 
+
+def _validate_port(port: int) -> None:
     if (
         isinstance(port, bool)
         or not isinstance(port, int)
         or not (1 <= port <= 65535)
-        ):
+    ):
         raise ValueError("Port must be an integer between 1 and 65535")
 
-    if not math.isfinite(timeout) or timeout <= 0:
-        raise ValueError("timeout must be positive and f")
 
-    start_time = time.perf_counter()
+def _validate_timeout(timeout: float) -> float:
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("Timeout must be a positive, finite number")
+
+    return float(timeout)
+
+
+def _identify_ssh(connection, timeout: float) -> tuple[str | None, str | None]:
+    connection.settimeout(min(timeout, 0.75))
 
     try:
-        with socket.create_connection((host, port), timeout=timeout):
+        banner = connection.recv(255)
+    except TimeoutError:
+        return None, None
+    except OSError as exc:
+        return None, f"SSH identification failed: {type(exc).__name__}: {exc}"
+
+    if banner.startswith(b"SSH-"):
+        return "SSH", None
+
+    return None, None
+
+
+def scan_port(
+    host: str,
+    port: int,
+    timeout: float = 1.0,
+) -> ScanResult:
+    host = _validate_host(host)
+    _validate_port(port)
+    timeout = _validate_timeout(timeout)
+
+    start_time = time.perf_counter()
+    response_time = None
+    service = None
+    error = None
+
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as connection:
             state = ScanState.OPEN
-            error = None
+            response_time = time.perf_counter() - start_time
+
+            if port == 22:
+                service, error = _identify_ssh(connection, timeout)
 
     except ConnectionRefusedError:
         state = ScanState.CLOSED
-        error = None
 
     except TimeoutError:
         state = ScanState.FILTERED
@@ -45,7 +83,8 @@ def scan_port(
         state = ScanState.ERROR
         error = f"{type(exc).__name__}: {exc}"
 
-    response_time = time.perf_counter() - start_time
+    if response_time is None:
+        response_time = time.perf_counter() - start_time
 
     return ScanResult(
         host=host,
@@ -53,44 +92,35 @@ def scan_port(
         state=state,
         response_time=response_time,
         error=error,
+        service=service,
     )
 
 
-
 def scan_ports(
-        host: str,
-        start_port: int,
-        end_port: int,
-        timeout: float = 1.0,
-        max_workers: int = 100
+    host: str,
+    start_port: int,
+    end_port: int,
+    timeout: float = 1.0,
+    max_workers: int = 100,
 ) -> list[ScanResult]:
+    host = _validate_host(host)
+    _validate_port(start_port)
+    _validate_port(end_port)
+    timeout = _validate_timeout(timeout)
 
-    if not host:
-        raise ValueError("Host cannot be empty")
-
-    if (
-        isinstance(start_port, bool)
-        or not isinstance(start_port, int)
-        or isinstance(end_port, bool)
-        or not isinstance(end_port, int)
-        or not (1 <= start_port <= end_port <= 65535)
-        ):
-        raise ValueError("Invalid port range")
-
-    if not math.isfinite(timeout) or timeout <= 0:
-        raise ValueError("Timeout must be positive and finite")
+    if start_port > end_port:
+        raise ValueError("Start port must not exceed end port")
 
     if (
         isinstance(max_workers, bool)
         or not isinstance(max_workers, int)
         or not (1 <= max_workers <= 200)
-        ):
+    ):
         raise ValueError("Workers must be an integer between 1 and 200")
 
     results = []
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
-
         futures = {
             executor.submit(scan_port, host, port, timeout): port
             for port in range(start_port, end_port + 1)
@@ -101,7 +131,6 @@ def scan_ports(
 
             try:
                 result = future.result()
-
             except Exception as exc:
                 result = ScanResult(
                     host=host,
@@ -111,5 +140,5 @@ def scan_ports(
                 )
 
             results.append(result)
-    
+
     return sorted(results, key=lambda result: result.port)
