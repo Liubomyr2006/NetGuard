@@ -16,8 +16,12 @@ def scan_port(
     if not host:
         raise ValueError("Host Cannot be empty")
 
-    if not isinstance(port, int) or not (1 <= port <= 65535):
-        raise ValueError("Port must be between 1 and 65535")
+    if (
+        isinstance(port, bool)
+        or not isinstance(port, int)
+        or not (1 <= port <= 65535)
+        ):
+        raise ValueError("Port must be an integer between 1 and 65535")
 
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be positive and f")
@@ -64,14 +68,24 @@ def scan_ports(
     if not host:
         raise ValueError("Host cannot be empty")
 
-    if not (1 <= start_port <= end_port <= 65535):
-        raise ValueError(f"Invalid port range")
+    if (
+        isinstance(start_port, bool)
+        or not isinstance(start_port, int)
+        or isinstance(end_port, bool)
+        or not isinstance(end_port, int)
+        or not (1 <= start_port <= end_port <= 65535)
+        ):
+        raise ValueError("Invalid port range")
 
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Timeout must be positive and finite")
 
-    if not (1 <= max_workers <= 200):
-        raise ValueError("Workers must be between 1 and 200")
+    if (
+        isinstance(max_workers, bool)
+        or not isinstance(max_workers, int)
+        or not (1 <= max_workers <= 200)
+        ):
+        raise ValueError("Workers must be an integer between 1 and 200")
 
     results = []
 
