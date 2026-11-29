@@ -1,159 +1,150 @@
 # NetGuard
 
-**A Python-based network security and port scanning tool.**
+NetGuard is an educational TCP port scanner built with Python's standard library. It can scan a port range concurrently, validate inputs, and return structured results for each port.
 
-NetGuard is an educational cybersecurity project designed to explore network scanning, TCP connections, security-oriented programming, and modular Python architecture.
-
-The project focuses on building a reliable and maintainable port scanner with structured scan results, input validation, and automated testing.
+Use it only on systems you own or have explicit permission to test.
 
 ## Features
 
-- **TCP Port Scanning** — Scan a specified host across a configurable port range.
-- **Concurrent Scanning** — Use Python's `ThreadPoolExecutor` for efficient port scanning.
-- **Port Validation** — Validate port numbers and connection timeouts.
-- **Structured Results** — Represent scan outcomes using dedicated `ScanResult` and `ScanState` models.
-- **Scan States** — Distinguish between open, closed, and error states.
-- **CLI Interface** — Interact with the scanner through a command-line interface.
-- **Automated Testing** — Unit tests for scanner functionality and result handling.
+- Scan a hostname or IP address over a specified TCP port range.
+- Resolve hostnames and scan their unique addresses.
+- Scan ports concurrently.
+- Set a connection timeout.
+- Represent results with `ScanResult` and `ScanState`.
+- Distinguish open, closed, timed-out, and error results.
+- Run from the command line or use the scanner from Python.
+- Test the scanner and CLI with `unittest`.
 
-## Project Structure
+> NetGuard currently checks TCP connectivity. Service identification, UDP scanning, and network discovery are not implemented.
 
-```text
-NetGuard/
-│
-├── netguard/
-│   ├── __init__.py
-│   │
-│   ├── models/
-│   │   ├── __init__.py
-│   │   └── scan_result.py
-│   │
-│   ├── scanner/
-│   │   └── port_scanner.py
-│   │
-│   └── cli.py
-│
-├── tests/
-│   └── test_port_scanner.py
-│
-├── .gitignore
-└── README.md
-```
+## Requirements
 
-## Technology Stack
-
-| Technology | Purpose |
-|---|---|
-| Python 3 | Core programming language |
-| Socket | TCP connection handling |
-| ThreadPoolExecutor | Concurrent scanning |
-| Dataclasses | Structured scan results |
-| Enum | Scan state management |
-| Unittest | Automated testing |
-| Git | Version control |
+- Python 3.10 or later
+- No third-party packages are required
 
 ## Installation
 
-Clone the repository:
+Clone the repository and enter its directory:
 
 ```bash
 git clone https://github.com/Liubomyr2006/NetGuard.git
-```
-
-Navigate to the project directory:
-
-```bash
 cd NetGuard
 ```
 
-Create a virtual environment:
-
-```bash
-python -m venv .venv
-```
-
-Activate it on Windows:
+Create and activate a virtual environment on Windows PowerShell:
 
 ```powershell
+py -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
 
-No external dependencies are currently required for the core scanner.
+## Usage
 
-## Running Tests
+Run NetGuard as a Python module:
 
-Run the complete test suite:
-
-```bash
-python -m unittest discover -s tests -v
+```powershell
+py -m netguard 127.0.0.1 --ports 1-1024
 ```
 
-Check the repository for whitespace errors:
+Specify a connection timeout in seconds with `--timeout`:
 
-```bash
-git diff --check
+```powershell
+py -m netguard example.com --ports 80-443 --timeout 0.5
 ```
 
-## Architecture
+`--ports` is required. The range must be between `1` and `65535`, with the start port less than or equal to the end port. The default timeout is `1.0` second.
 
-NetGuard follows a modular architecture that separates scanning logic, data models, and user interaction.
+Example output:
 
-**Models**
+```text
+target: 127.0.0.1
+ports: 1-1024
+open ports: 22,80,443
+```
 
-Responsible for representing scan results and their states.
+If no ports respond as open, NetGuard prints:
 
-- `ScanResult` — Stores information about an individual port scan.
-- `ScanState` — Defines the possible outcomes of a scan.
+```text
+NO OPEN ports found
+```
 
-**Scanner**
+The command-line interface reports open ports. The Python API provides the full result state for each scanned port.
 
-Responsible for TCP connection handling, port validation, and scanning operations.
+## Python API
 
-**CLI**
+```python
+from netguard.models import ScanState
+from netguard.scanner.port_scanner import scan_ports
 
-Provides a command-line interface for interacting with the scanning functionality.
+results = scan_ports(
+    host="127.0.0.1",
+    start_port=80,
+    end_port=443,
+    timeout=1.0,
+)
 
-**Tests**
+for result in results:
+    print(result.port, result.state.value, result.error)
+```
 
-Verify scanner behavior, input validation, and correct handling of open and closed ports.
+`scan_ports` returns a list of `ScanResult` objects sorted by port. Each result includes the host, port, state, response time, and an optional error message.
 
-## Development Roadmap
+Possible states:
 
-- [x] Initial TCP port scanner
-- [x] Concurrent port scanning
-- [x] Structured scan result model
-- [x] Scan state enumeration
-- [x] Port and timeout validation
-- [x] Unit tests for core scanning functionality
-- [x] Modular project architecture
-- [ ] Extended error handling
-- [ ] Improved CLI experience
-- [ ] Logging system
-- [ ] JSON and structured scan reports
-- [ ] Network discovery
-- [ ] Service identification
-- [ ] Security analysis and reporting
+| State | Meaning |
+| --- | --- |
+| `OPEN` | A TCP connection was established. |
+| `CLOSED` | The connection was refused. |
+| `FILTERED` | The connection attempt timed out. |
+| `ERROR` | Another socket or operating-system error occurred. |
 
-## Security & Ethical Use
+The scanner uses up to 100 worker threads by default. The Python API accepts a `max_workers` value from 1 to 200.
 
-NetGuard is intended for educational purposes and authorized security testing.
+## Running tests
 
-Only scan systems and networks that you own or have explicit permission to test.
+Run the test suite from the repository root:
 
-Unauthorized scanning may violate applicable laws or organizational policies.
+```powershell
+py -m unittest discover -s tests -v
+```
 
-## Project Status
+The tests cover scanner behavior, input validation, and CLI behavior. Network-dependent scanner tests use a local test socket; other connection outcomes are mocked.
 
-<ins>Active Development</ins>
+## Project structure
 
-NetGuard is currently undergoing core architecture improvements, with a focus on reliability, clean code organization, and test coverage.
+```text
+NetGuard/
+├── netguard/
+│   ├── __main__.py
+│   ├── cli.py
+│   ├── models/
+│   │   ├── __init__.py
+│   │   └── scan_result.py
+│   └── scanner/
+│       └── port_scanner.py
+├── tests/
+│   ├── test_cli.py
+│   └── test_port_scanner.py
+├── main.py                 # Legacy backup; use `py -m netguard`
+└── README.md
+```
 
-New features will be introduced incrementally as the underlying components become stable.
+## Roadmap
+
+- [x] TCP port scanning
+- [x] Concurrent scanning
+- [x] Structured scan results and scan states
+- [x] CLI with target, port range, and timeout arguments
+- [x] Scanner and CLI tests
+- [ ] Improve error messages and logging
+- [ ] Export results as JSON
+- [ ] Add service identification
+- [ ] Explore network discovery
+
+## Ethical use
+
+Only scan devices and networks that you own or have explicit authorization to test. Unauthorized scanning may violate laws, policies, or terms of service.
 
 ## Author
 
-**LiboDar**
-
-GitHub: [@Liubomyr2006](https://github.com/Liubomyr2006)
-
----
+**LiboDar** — [@Liubomyr2006](https://github.com/Liubomyr2006)
