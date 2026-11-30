@@ -21,7 +21,7 @@ LANGUAGES = {
 TEXTS = {
     "uk": {
         "title": "NetGuard",
-        "subtitle": "TCP-СКАНЕР ПОРТІВ · ВЕРСІЯ 1.0",
+        "subtitle": "TCP-СКАНЕР ПОРТІВ · ВЕРСІЯ 1.1",
         "language": "Мова",
         "target": "Ціль",
         "host": "Хост",
@@ -68,7 +68,7 @@ TEXTS = {
     },
     "en": {
         "title": "NetGuard",
-        "subtitle": "TCP PORT SCANNER · VERSION 1.0",
+        "subtitle": "TCP PORT SCANNER · VERSION 1.1",
         "language": "Language",
         "target": "Target",
         "host": "Host",
@@ -115,7 +115,7 @@ TEXTS = {
     },
     "de": {
         "title": "NetGuard",
-        "subtitle": "TCP-PORTSCANNER · VERSION 1.0",
+        "subtitle": "TCP-PORTSCANNER · VERSION 1.1",
         "language": "Sprache",
         "target": "Ziel",
         "host": "Host",
@@ -162,7 +162,7 @@ TEXTS = {
     },
     "ru": {
         "title": "NetGuard",
-        "subtitle": "TCP-СКАНЕР ПОРТОВ · ВЕРСИЯ 1.0",
+        "subtitle": "TCP-СКАНЕР ПОРТОВ · ВЕРСИЯ 1.1",
         "language": "Язык",
         "target": "Цель",
         "host": "Хост",
@@ -254,7 +254,7 @@ class NetGuardWindow:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("NetGuard 1.0")
+        self.root.title("NetGuard 1.1")
         self.root.geometry("1100x760")
         self.root.minsize(850, 620)
 
@@ -671,7 +671,7 @@ class NetGuardWindow:
 
     def _apply_language(self):
         text = TEXTS[self._locale()]
-        self.root.title(f"{text['title']} 1.0")
+        self.root.title(f"{text['title']} 1.1")
 
         self.title_label.configure(text=text["title"])
         self.subtitle_label.configure(text=text["subtitle"])
