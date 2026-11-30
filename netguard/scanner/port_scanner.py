@@ -4,6 +4,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from ..models import ScanResult, ScanState
+from collections.abc import Callable
+from threading import Event
 
 
 def _validate_host(host: str) -> str:
@@ -102,6 +104,8 @@ def scan_ports(
     end_port: int,
     timeout: float = 1.0,
     max_workers: int = 100,
+    cancel_event: Event | None = None,
+    progress_callback: Callable[[ScanResult], None] | None = None,
 ) -> list[ScanResult]:
     host = _validate_host(host)
     _validate_port(start_port)
@@ -118,15 +122,24 @@ def scan_ports(
     ):
         raise ValueError("Workers must be an integer between 1 and 200")
 
+    def scan_if_active(port: int) -> ScanResult | None:
+        if cancel_event is not None and cancel_event.is_set():
+            return None
+
+        return scan_port(host, port, timeout)
+
     results = []
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
-            executor.submit(scan_port, host, port, timeout): port
+            executor.submit(scan_if_active, port): port
             for port in range(start_port, end_port + 1)
         }
 
         for future in as_completed(futures):
+            if future.cancelled():
+                continue
+
             port = futures[future]
 
             try:
@@ -139,6 +152,12 @@ def scan_ports(
                     error=f"{type(exc).__name__}: {exc}",
                 )
 
+            if result is None:
+                continue
+
             results.append(result)
+
+            if progress_callback is not None:
+                progress_callback(result)
 
     return sorted(results, key=lambda result: result.port)

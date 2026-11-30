@@ -7,6 +7,7 @@ from tkinter import messagebox, ttk
 
 import customtkinter as ctk
 
+from .scanner.host_resolver import resolve_addresses
 from .scanner.port_scanner import scan_ports
 
 
@@ -23,6 +24,7 @@ TEXTS = {
         "subtitle": "TCP-СКАНЕР ПОРТІВ · ВЕРСІЯ 1.0",
         "language": "Мова",
         "target": "Ціль",
+        "host": "Хост",
         "target_hint": "Введи одну видану IP-адресу або домен.",
         "settings": "Параметри сканування",
         "first_port": "Перший порт",
@@ -30,6 +32,9 @@ TEXTS = {
         "timeout": "Таймаут (секунди)",
         "workers": "Потоки (1–200)",
         "start": "Почати сканування",
+        "cancel": "Скасувати",
+        "cancelling": "Зупиняю сканування…",
+        "cancelled": "Скасовано: отримано {completed} із {total} результатів.",
         "clear": "Очистити",
         "scanned": "Перевірено",
         "open": "Відкриті",
@@ -66,6 +71,7 @@ TEXTS = {
         "subtitle": "TCP PORT SCANNER · VERSION 1.0",
         "language": "Language",
         "target": "Target",
+        "host": "Host",
         "target_hint": "Enter one assigned IP address or domain.",
         "settings": "Scan settings",
         "first_port": "First port",
@@ -73,6 +79,9 @@ TEXTS = {
         "timeout": "Timeout (seconds)",
         "workers": "Workers (1–200)",
         "start": "Start scan",
+        "cancel": "Cancel",
+        "cancelling": "Stopping scan…",
+        "cancelled": "Cancelled: received {completed} of {total} results.",
         "clear": "Clear",
         "scanned": "Scanned",
         "open": "Open",
@@ -109,6 +118,7 @@ TEXTS = {
         "subtitle": "TCP-PORTSCANNER · VERSION 1.0",
         "language": "Sprache",
         "target": "Ziel",
+        "host": "Host",
         "target_hint": "Gib eine zugewiesene IP-Adresse oder Domain ein.",
         "settings": "Scan-Einstellungen",
         "first_port": "Erster Port",
@@ -116,6 +126,9 @@ TEXTS = {
         "timeout": "Zeitlimit (Sekunden)",
         "workers": "Threads (1–200)",
         "start": "Scan starten",
+        "cancel": "Abbrechen",
+        "cancelling": "Scan wird angehalten…",
+        "cancelled": "Abgebrochen: {completed} von {total} Ergebnissen erhalten.",
         "clear": "Leeren",
         "scanned": "Geprüft",
         "open": "Offen",
@@ -152,6 +165,7 @@ TEXTS = {
         "subtitle": "TCP-СКАНЕР ПОРТОВ · ВЕРСИЯ 1.0",
         "language": "Язык",
         "target": "Цель",
+        "host": "Хост",
         "target_hint": "Введи один выданный IP-адрес или домен.",
         "settings": "Параметры сканирования",
         "first_port": "Первый порт",
@@ -159,6 +173,9 @@ TEXTS = {
         "timeout": "Таймаут (секунды)",
         "workers": "Потоки (1–200)",
         "start": "Начать сканирование",
+        "cancel": "Отмена",
+        "cancelling": "Останавливаю сканирование…",
+        "cancelled": "Отменено: получено {completed} из {total} результатов.",
         "clear": "Очистить",
         "scanned": "Проверено",
         "open": "Открыты",
@@ -233,6 +250,8 @@ def parse_scan_options(
 
 
 class NetGuardWindow:
+
+
     def __init__(self, root):
         self.root = root
         self.root.title("NetGuard 1.0")
@@ -249,20 +268,30 @@ class NetGuardWindow:
         self.metric_labels = {}
         self.field_labels = {}
 
+        self.scan_active = False
+        self.cancel_event = None
+        self.total_attempts = 0
+        self.completed_attempts = 0
+        self.state_counts = Counter()
+
         self._build_window()
         self._apply_language()
         self.root.after(100, self._poll_events)
 
+
     def _locale(self):
         return LANGUAGES.get(self.language_picker.get(), "uk")
 
+
     def _t(self, key, **values):
         return TEXTS[self._locale()][key].format(**values)
+
 
     def _set_status(self, key, **values):
         self.status_key = key
         self.status_args = values
         self.status_label.configure(text=self._t(key, **values))
+
 
     def _build_window(self):
         self.root.grid_columnconfigure(0, weight=1)
@@ -331,6 +360,7 @@ class NetGuardWindow:
         )
         self.status_label.grid(row=6, column=0, sticky="ew", pady=(10, 0))
 
+
     def _card(self, parent, **grid_options):
         card = ctk.CTkFrame(
             parent,
@@ -341,6 +371,7 @@ class NetGuardWindow:
         )
         card.grid(**grid_options)
         return card
+
 
     def _build_target_card(self):
         card = self._card(
@@ -383,6 +414,7 @@ class NetGuardWindow:
         )
         self.target_hint.grid(row=2, column=0, sticky="w", padx=16, pady=(2, 13))
 
+
     def _build_settings_card(self):
         card = self._card(
             self.main,
@@ -415,6 +447,7 @@ class NetGuardWindow:
         self._add_field(card, "timeout", "2.0", 2)
         self._add_field(card, "workers", "20", 3)
 
+
     def _add_field(self, parent, key, default, column):
         label = ctk.CTkLabel(
             parent,
@@ -441,6 +474,7 @@ class NetGuardWindow:
         )
 
         setattr(self, f"{key}_entry", entry)
+
 
     def _build_controls(self):
         controls = ctk.CTkFrame(self.main, fg_color="transparent")
@@ -484,6 +518,7 @@ class NetGuardWindow:
         )
         self.progress.grid(row=0, column=2, sticky="e")
         self.progress.set(0)
+
 
     def _build_metrics(self):
         row = ctk.CTkFrame(self.main, fg_color="transparent")
@@ -531,6 +566,7 @@ class NetGuardWindow:
             )
             value.pack(anchor="w", padx=13, pady=(1, 10))
             self.metric_values[key] = value
+
 
     def _build_results(self):
         card = self._card(
@@ -594,7 +630,7 @@ class NetGuardWindow:
             foreground=[("selected", "#162033")],
         )
 
-        columns = ("port", "state", "response_time", "details")
+        columns = ("host", "port", "state", "response_time", "details")
         self.results = ttk.Treeview(
             table_frame,
             columns=columns,
@@ -605,6 +641,7 @@ class NetGuardWindow:
         self.results.grid(row=0, column=0, sticky="nsew")
 
         self.results.column("port", width=90, anchor="center", stretch=False)
+        self.results.column("host", width=140, anchor="w", stretch=False)
         self.results.column("state", width=150, anchor="center", stretch=False)
         self.results.column(
             "response_time",
@@ -627,8 +664,10 @@ class NetGuardWindow:
         scrollbar.grid(row=0, column=1, sticky="ns", padx=(4, 0))
         self.results.configure(yscrollcommand=scrollbar.set)
 
+
     def _on_language_change(self, _choice=None):
         self._apply_language()
+
 
     def _apply_language(self):
         text = TEXTS[self._locale()]
@@ -640,7 +679,10 @@ class NetGuardWindow:
         self.target_label.configure(text=text["target"])
         self.target_hint.configure(text=text["target_hint"])
         self.settings_label.configure(text=text["settings"])
-        self.scan_button.configure(text=text["start"])
+        if self.scan_active:
+            self.scan_button.configure(text=text["cancel"], command=self._cancel_scan)
+        else:
+            self.scan_button.configure(text=text["start"], command=self._start_scan)
         self.clear_button.configure(text=text["clear"])
         self.results_label.configure(text=text["results"])
 
@@ -651,11 +693,13 @@ class NetGuardWindow:
             label.configure(text=text[key])
 
         self.results.heading("port", text=text["port"])
+        self.results.heading("host", text=text["host"])
         self.results.heading("state", text=text["state"])
         self.results.heading("response_time", text=text["response_time"])
         self.results.heading("details", text=text["details"])
 
         self._set_status(self.status_key, **self.status_args)
+
 
     def _start_scan(self):
         language = self._locale()
@@ -686,120 +730,192 @@ class NetGuardWindow:
 
         self._clear_table()
         self._reset_metrics()
-        self.scan_button.configure(state="disabled")
+        self.scan_active = True
+        self.cancel_event = threading.Event()
+        self.total_attempts = 0
+        self.completed_attempts = 0
+        self.state_counts = Counter()
+        self.progress.set(0)
+
+        self.scan_button.configure(
+            state="normal",
+            text=self._t("cancel"),
+            command=self._cancel_scan,
+        )
         self.clear_button.configure(state="disabled")
         self._set_status("scanning", target=target)
-        self.progress.start()
 
         thread = threading.Thread(
             target=self._scan_in_background,
-            args=(target, start, end, timeout, workers),
+            args=(
+                target,
+                start,
+                end,
+                timeout,
+                workers,
+                self.cancel_event,
+            ),
             daemon=True,
         )
         thread.start()
 
-    def _scan_in_background(self, target, start, end, timeout, workers):
+
+    def _cancel_scan(self):
+        if self.cancel_event is None:
+            return
+
+        self.cancel_event.set()
+        self.scan_button.configure(state="disabled")
+        self._set_status("cancelling")
+
+
+    def _scan_in_background(
+        self,
+        target,
+        start,
+        end,
+        timeout,
+        workers,
+        cancel_event,
+    ):
         try:
-            results = scan_ports(
-                target,
-                start,
-                end,
-                timeout=timeout,
-                max_workers=workers,
-            )
+            addresses = resolve_addresses(target)
+            total = len(addresses) * (end - start + 1)
+            self.events.put(("total", total))
+
+            for address in addresses:
+                if cancel_event.is_set():
+                    break
+
+                scan_ports(
+                    address,
+                    start,
+                    end,
+                    timeout=timeout,
+                    max_workers=workers,
+                    cancel_event=cancel_event,
+                    progress_callback=lambda result: self.events.put(
+                        ("result", result)
+                    ),
+                )
         except Exception as exc:
             self.events.put(("error", f"{type(exc).__name__}: {exc}"))
         else:
-            self.events.put(("results", results))
+            self.events.put(("done", cancel_event.is_set()))
 
-    def _poll_events(self):
-        try:
-            event, payload = self.events.get_nowait()
-        except queue.Empty:
-            self.root.after(100, self._poll_events)
-            return
 
-        if event == "error":
-            self.progress.stop()
-            self.scan_button.configure(state="normal")
-            self.clear_button.configure(state="normal")
-            self._set_status("scan_failed")
-            messagebox.showerror(
-                self._t("scan_failed"),
-                str(payload),
-                parent=self.root,
-            )
-        else:
-            self.pending_results = payload
-            self.render_index = 0
-            self._render_next_batch()
 
-        self.root.after(100, self._poll_events)
-
-    def _render_next_batch(self):
+    def _add_result(self, result):
         text = TEXTS[self._locale()]
-        batch_end = min(self.render_index + 300, len(self.pending_results))
+        state = result.state.value
+        response_time = (
+            f"{result.response_time:.3f} s"
+            if result.response_time is not None
+            else "—"
+        )
+        details = result.service or result.error or ""
 
-        for result in self.pending_results[self.render_index:batch_end]:
-            state = result.state.value
-            response_time = (
-                f"{result.response_time:.3f} s"
-                if result.response_time is not None
-                else "—"
+        self.results.insert(
+            "",
+            "end",
+            values=(
+                result.host,
+                result.port,
+                text[f"state_{state}"],
+                response_time,
+                details,
+            ),
+            tags=(state,),
+        )
+
+        self.completed_attempts += 1
+        self.state_counts[state] += 1
+        self.metric_values["scanned"].configure(
+            text=str(self.completed_attempts)
+        )
+
+        for item_state in ("open", "closed", "filtered", "error"):
+            self.metric_values[item_state].configure(
+                text=str(self.state_counts.get(item_state, 0))
             )
-            details = result.service or result.error or ""
 
-            self.results.insert(
-                "",
-                "end",
-                values=(
-                    result.port,
-                    text[f"state_{state}"],
-                    response_time,
-                    details,
-                ),
-                tags=(state,),
+        if self.total_attempts:
+            self.progress.set(
+                self.completed_attempts / self.total_attempts
             )
 
-        self.render_index = batch_end
 
-        if self.render_index < len(self.pending_results):
-            self.root.after(1, self._render_next_batch)
+    def _restore_scan_controls(self):
+        self.scan_active = False
+        self.cancel_event = None
+        self.scan_button.configure(
+            state="normal",
+            text=self._t("start"),
+            command=self._start_scan,
+        )
+        self.clear_button.configure(state="normal")
+
+
+    def _finish_scan(self, cancelled):
+        self._restore_scan_controls()
+
+        if cancelled:
+            self._set_status(
+                "cancelled",
+                completed=self.completed_attempts,
+                total=self.total_attempts,
+            )
             return
 
-        counts = Counter(
-            result.state.value for result in self.pending_results
-        )
-
-        self.metric_values["scanned"].configure(
-            text=str(len(self.pending_results))
-        )
-        for state in ("open", "closed", "filtered", "error"):
-            self.metric_values[state].configure(
-                text=str(counts.get(state, 0))
-            )
-
+        self.progress.set(1)
         self._set_status(
             "finished",
-            total=len(self.pending_results),
-            open=counts.get("open", 0),
-            closed=counts.get("closed", 0),
-            filtered=counts.get("filtered", 0),
-            error=counts.get("error", 0),
+            total=self.completed_attempts,
+            open=self.state_counts.get("open", 0),
+            closed=self.state_counts.get("closed", 0),
+            filtered=self.state_counts.get("filtered", 0),
+            error=self.state_counts.get("error", 0),
         )
 
-        self.pending_results = []
-        self.progress.stop()
-        self.progress.set(0)
-        self.scan_button.configure(state="normal")
-        self.clear_button.configure(state="normal")
+
+    def _poll_events(self):
+        processed = 0
+
+        while processed < 300:
+            try:
+                event, payload = self.events.get_nowait()
+            except queue.Empty:
+                break
+
+            if event == "total":
+                self.total_attempts = payload
+            elif event == "result":
+                self._add_result(payload)
+            elif event == "done":
+                self._finish_scan(cancelled=payload)
+            elif event == "error":
+                self._restore_scan_controls()
+                self._set_status("scan_failed")
+                messagebox.showerror(
+                    self._t("scan_failed"),
+                    str(payload),
+                    parent=self.root,
+                )
+
+            processed += 1
+
+        delay = 1 if processed == 300 else 100
+        self.root.after(delay, self._poll_events)
+
 
     def _clear_table(self):
         self.results.delete(*self.results.get_children())
 
+
     def _reset_metrics(self):
         for value in self.metric_values.values():
             value.configure(text="0")
+
 
     def _clear_results(self):
         self._clear_table()

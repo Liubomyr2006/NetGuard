@@ -2,6 +2,7 @@ import argparse
 import math
 import socket
 
+from .scanner.host_resolver import resolve_addresses
 from .models import ScanState
 from .scanner.port_scanner import scan_ports
 

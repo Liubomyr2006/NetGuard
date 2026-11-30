@@ -1,12 +1,95 @@
 import socket
 import unittest
-from unittest.mock import patch
+import threading
+from unittest.mock import MagicMock, patch
 
 from netguard.models import ScanResult, ScanState
 from netguard.scanner.port_scanner import scan_port, scan_ports
 
 
 class ScanPortTests(unittest.TestCase):
+
+
+    def test_scan_ports_reports_results_to_progress_callback(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+            server.bind(("127.0.0.1", 0))
+            server.listen()
+            port = server.getsockname()[1]
+            reported = []
+
+            results = scan_ports(
+                "127.0.0.1",
+                port,
+                port,
+                progress_callback=reported.append,
+            )
+
+        self.assertEqual(reported, results)
+
+
+    def test_scan_ports_skips_ports_when_cancelled_before_start(self):
+        cancel_event = threading.Event()
+        cancel_event.set()
+
+        with patch("netguard.scanner.port_scanner.scan_port") as scan:
+            results = scan_ports(
+                "127.0.0.1",
+                80,
+                82,
+                cancel_event=cancel_event,
+            )
+
+        scan.assert_not_called()
+        self.assertEqual(results, [])
+
+
+    def test_detects_ssh_from_server_banner(self):
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.recv.return_value = b"SSH-2.0-OpenSSH_9.6\r\n"
+
+        with patch(
+            "netguard.scanner.port_scanner.socket.create_connection",
+            return_value=connection,
+        ):
+            result = scan_port("127.0.0.1", 22)
+
+        self.assertEqual(result.state, ScanState.OPEN)
+        self.assertEqual(result.service, "SSH")
+        self.assertIsNone(result.error)
+        connection.sendall.assert_not_called()
+
+
+    def test_does_not_identify_non_ssh_banner_as_ssh(self):
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.recv.return_value = b"HTTP/1.1 200 OK\r\n"
+
+        with patch(
+            "netguard.scanner.port_scanner.socket.create_connection",
+            return_value=connection,
+        ):
+            result = scan_port("127.0.0.1", 22)
+
+        self.assertEqual(result.state, ScanState.OPEN)
+        self.assertIsNone(result.service)
+        self.assertIsNone(result.error)
+
+
+    def test_ssh_banner_timeout_keeps_port_open(self):
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.recv.side_effect = TimeoutError
+
+        with patch(
+            "netguard.scanner.port_scanner.socket.create_connection",
+            return_value=connection,
+        ):
+            result = scan_port("127.0.0.1", 22)
+
+        self.assertEqual(result.state, ScanState.OPEN)
+        self.assertIsNone(result.service)
+        self.assertIsNone(result.error)
 
     
     def test_returns_open_for_open_local_port(self):
