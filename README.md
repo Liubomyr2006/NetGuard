@@ -64,20 +64,29 @@ git diff --check
 
 ```text
 NetGuard/
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── USER_GUIDE.md
 ├── netguard/
 │   ├── models/
+│   │   ├── __init__.py
 │   │   └── scan_result.py
 │   ├── scanner/
 │   │   ├── host_resolver.py
 │   │   └── port_scanner.py
+│   ├── __main__.py
 │   ├── cli.py
 │   └── gui.py
 ├── tests/
 │   ├── test_cli.py
 │   ├── test_gui.py
 │   └── test_port_scanner.py
-├── run_gui.py
-└── README.md
+├── .gitignore
+├── build_windows.ps1
+├── README.md
+├── requirements-build.txt
+├── requirements.txt
+└── run_gui.py
 ```
 
 ## Architecture

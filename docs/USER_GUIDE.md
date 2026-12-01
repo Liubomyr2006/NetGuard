@@ -38,7 +38,7 @@ The **Host** column shows the IP address associated with each result.
 
 ### Results and status
 
-The results table includes the host, port, state, response time, and details. A service may be identified as SSH when its server banner indicates SSH.
+SSH banner identification is attempted only on TCP port 22. SSH services running on other ports are reported as open, but are not identified as SSH.
 
 - **Open** — a TCP connection was established.
 - **Closed** — the connection was refused.
@@ -65,6 +65,37 @@ Display the available CLI options with:
 
 ```powershell
 py -m netguard --help
+```
+
+## Project Structure
+
+The repository is organized into the following directories and files:
+
+```text
+NetGuard/
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── USER_GUIDE.md
+├── netguard/
+│   ├── models/
+│   │   ├── __init__.py
+│   │   └── scan_result.py
+│   ├── scanner/
+│   │   ├── host_resolver.py
+│   │   └── port_scanner.py
+│   ├── __main__.py
+│   ├── cli.py
+│   └── gui.py
+├── tests/
+│   ├── test_cli.py
+│   ├── test_gui.py
+│   └── test_port_scanner.py
+├── .gitignore
+├── build_windows.ps1
+├── README.md
+├── requirements-build.txt
+├── requirements.txt
+└── run_gui.py
 ```
 
 ## Troubleshooting
