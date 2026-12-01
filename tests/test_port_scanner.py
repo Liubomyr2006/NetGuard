@@ -3,6 +3,7 @@ import unittest
 import threading
 from unittest.mock import MagicMock, patch
 
+from concurrent.futures import Future
 from netguard.models import ScanResult, ScanState
 from netguard.scanner.port_scanner import scan_port, scan_ports
 
@@ -41,6 +42,58 @@ class ScanPortTests(unittest.TestCase):
 
         scan.assert_not_called()
         self.assertEqual(results, [])
+
+
+    def test_limits_pending_scans_and_stops_submitting_after_cancellation(self):
+        cancel_event = threading.Event()
+        submitted_ports = []
+        pending_counts = []
+        wait_calls = 0
+
+        def submit_scan(_scan_function, port):
+            submitted_ports.append(port)
+            future = Future()
+            future.set_result(
+                ScanResult(
+                    host="127.0.0.1",
+                    port=port,
+                    state=ScanState.CLOSED,
+                )
+            )
+            return future
+
+        def complete_one(futures, return_when):
+            nonlocal wait_calls
+            wait_calls += 1
+            pending_counts.append(len(futures))
+
+            if wait_calls == 2:
+                cancel_event.set()
+
+            future = next(iter(futures))
+            return {future}, set(futures) - {future}
+
+        with (
+            patch("netguard.scanner.port_scanner.ThreadPoolExecutor") as pool,
+            patch("netguard.scanner.port_scanner.wait", side_effect=complete_one),
+        ):
+                executor = pool.return_value.__enter__.return_value
+                executor.submit.side_effect = submit_scan
+
+                results = scan_ports(
+                    "127.0.0.1",
+                    80,
+                    89,
+                    max_workers=2,
+                    cancel_event=cancel_event,
+                )
+
+        self.assertEqual(submitted_ports, [80, 81, 82])
+        self.assertLessEqual(max(pending_counts), 2)
+        self.assertEqual(
+            [result.port for result in results],
+            [80, 81, 82],
+        )
 
 
     def test_detects_ssh_from_server_banner(self):

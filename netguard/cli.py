@@ -7,30 +7,6 @@ from .models import ScanState
 from .scanner.port_scanner import scan_ports
 
 
-def resolve_addresses(target: str) -> list[str]:
-    try:
-        records = socket.getaddrinfo(
-            target,
-            0,
-            type=socket.SOCK_STREAM,
-        )
-    except socket.gaierror as exc:
-        raise ValueError(
-            f"Could not resolve target {target!r}: {exc}"
-        ) from exc
-
-    addresses = []
-    for record in records:
-        address = record[4][0]
-        if address not in addresses:
-            addresses.append(address)
-
-    if not addresses:
-        raise ValueError(f"No IP addresses found for target {target!r}")
-
-    return addresses
-
-
 def _parse_port_range(value: str) -> tuple[int, int]:
     try:
         start_text, end_text = value.split("-", maxsplit=1)

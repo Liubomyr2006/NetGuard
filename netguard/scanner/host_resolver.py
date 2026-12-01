@@ -16,7 +16,7 @@ def resolve_addresses(target: str) -> list[str]:
     addresses = []
     for record in records:
         address = record[4][0]
-        if address not in addresses:        #blya
+        if address not in addresses:
             addresses.append(address)
 
     if not addresses:

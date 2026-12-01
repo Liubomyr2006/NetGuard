@@ -50,7 +50,7 @@ class ParseScanOptionsTests(unittest.TestCase):
         invalid_ranges = (
             ("0", "80"),
             ("80", "79"),
-            ("1", "65536"), #er1
+            ("1", "65536"),
             ("not-a-port", "80"),
         )
 

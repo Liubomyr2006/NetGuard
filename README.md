@@ -10,14 +10,14 @@ NetGuard helps explore TCP connections, DNS resolution, concurrent scanning, and
 - **DNS resolution** — resolve a hostname once per scan and check each unique IPv4 and IPv6 address returned.
 - **Concurrent scanning** — configure the number of workers in the GUI.
 - **Scan results** — distinguish open, closed, filtered, and error states; show the resolved host and response time for each result.
-- **SSH identification** — identify SSH services from their server banner.
+- **SSH identification** — SSH banner identification is attempted on TCP port 22; SSH on other ports is reported as open without service identification.
 - **Desktop GUI** — configure the target, port range, timeout, and workers; view live progress and results; cancel a scan while retaining completed results.
 - **CLI** — run scans from a terminal.
 - **Automated tests** — validate scanner, DNS resolver, CLI, GUI input parsing, and cancellation/progress behavior.
 
 ## Requirements
 
-- Python 3.9 or newer
+- Python 3.10 or newer
 - `customtkinter` for the desktop GUI
 
 The scanner and CLI use the Python standard library. On Windows, install the GUI dependency with:
@@ -88,15 +88,17 @@ NetGuard/
 - **CLI and GUI** — provide terminal and desktop interfaces to the scanner.
 - **Tests** — cover input validation, DNS resolution, scanner outcomes, SSH banner detection, and scan progress/cancellation.
 
+For more details, see the [Architecture](docs/ARCHITECTURE.md) and the [User Guide](docs/USER_GUIDE.md).
+
 ## Security and Ethical Use
 
 NetGuard is intended for education and authorized security testing. Only scan systems and networks that you own or have explicit permission to test. Unauthorized scanning may violate laws or organizational policies.
 
 ## Project Status
 
-**Version 1.1 — Active Development**
+**Version 1.1 - Active Development**
 
-This release adds shared DNS resolution for all unique returned addresses, SSH banner identification, and GUI progress and cancellation controls. The project continues to focus on reliability, clear code organization, and test coverage.
+SSH banner identification is attempted on TCP port 22; SSH on other ports is reported as open without service identification.
 
 ## Author
 

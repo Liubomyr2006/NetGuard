@@ -1,7 +1,7 @@
 import math
 import socket
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from ..models import ScanResult, ScanState
 from collections.abc import Callable
@@ -122,6 +122,7 @@ def scan_ports(
     ):
         raise ValueError("Workers must be an integer between 1 and 200")
 
+
     def scan_if_active(port: int) -> ScanResult | None:
         if cancel_event is not None and cancel_event.is_set():
             return None
@@ -129,35 +130,54 @@ def scan_ports(
         return scan_port(host, port, timeout)
 
     results = []
+    ports = iter(range(start_port, end_port + 1))
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = {
-            executor.submit(scan_if_active, port): port
-            for port in range(start_port, end_port + 1)
-        }
+        futures = {}
 
-        for future in as_completed(futures):
-            if future.cancelled():
-                continue
 
-            port = futures[future]
+        def submit_available():
+            while len(futures) < max_workers:
+                if cancel_event is not None and cancel_event.is_set():
+                    break
 
-            try:
-                result = future.result()
-            except Exception as exc:
-                result = ScanResult(
-                    host=host,
-                    port=port,
-                    state=ScanState.ERROR,
-                    error=f"{type(exc).__name__}: {exc}",
-                )
+                try:
+                    port = next(ports)
+                except StopIteration:
+                    break
 
-            if result is None:
-                continue
+                future = executor.submit(scan_if_active, port)
+                futures[future] = port
 
-            results.append(result)
+        submit_available()
 
-            if progress_callback is not None:
-                progress_callback(result)
+        while futures:
+            completed, _ = wait(
+                futures,
+                return_when=FIRST_COMPLETED,
+            )
+
+            for future in completed:
+                port = futures.pop(future)
+
+                try:
+                    result = future.result()
+                except Exception as exc:
+                    result = ScanResult(
+                        host=host,
+                        port=port,
+                        state=ScanState.ERROR,
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
+
+                if result is None:
+                    continue
+
+                results.append(result)
+
+                if progress_callback is not None:
+                    progress_callback(result)
+
+            submit_available()
 
     return sorted(results, key=lambda result: result.port)
