@@ -46,6 +46,13 @@ py -m netguard example.com --ports 1-1024 --timeout 2
 
 Use `--ports` to set the inclusive range and `--timeout` to set the connection timeout in seconds. Run `py -m netguard --help` for CLI options.
 
+Export the complete scan result set with `--output`:
+
+```powershell
+py -m netguard example.com --ports 1-1024 --output scan-results.json
+py -m netguard example.com --ports 1-1024 --output scan-results.csv --format csv
+```
+
 ## Run Tests
 
 From the project directory:

@@ -1,10 +1,13 @@
 import socket
+import csv
+import json
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from unittest.mock import patch
 
-from netguard.cli import main, resolve_addresses
+from netguard.cli import export_results, main, resolve_addresses
 from netguard.models import ScanResult, ScanState
 
 
@@ -34,6 +37,51 @@ class ResolveAddressesTests(unittest.TestCase):
         with patch("netguard.cli.socket.getaddrinfo", return_value=[]):
             with self.assertRaisesRegex(ValueError, "No IP addresses found"):
                 resolve_addresses("empty.example")
+
+
+class ExportResultsTests(unittest.TestCase):
+
+    def setUp(self):
+        self.results = [
+            ScanResult(
+                "192.0.2.10",
+                22,
+                ScanState.OPEN,
+                response_time=0.125,
+                service="SSH",
+            ),
+            ScanResult(
+                "192.0.2.10",
+                23,
+                ScanState.CLOSED,
+            ),
+        ]
+
+    def test_exports_json_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = f"{directory}\\results.json"
+            export_results(path, "json", self.results)
+
+            with open(path, "r", encoding="utf-8") as output:
+                rows = json.load(output)
+
+        self.assertEqual(rows[0]["host"], "192.0.2.10")
+        self.assertEqual(rows[0]["port"], 22)
+        self.assertEqual(rows[0]["state"], "open")
+        self.assertEqual(rows[0]["service"], "SSH")
+
+    def test_exports_csv_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = f"{directory}\\results.csv"
+            export_results(path, "csv", self.results)
+
+            with open(path, "r", encoding="utf-8", newline="") as output:
+                rows = list(csv.DictReader(output))
+
+        self.assertEqual(rows[0]["host"], "192.0.2.10")
+        self.assertEqual(rows[0]["port"], "22")
+        self.assertEqual(rows[0]["state"], "open")
+        self.assertEqual(rows[1]["state"], "closed")
 
 
 class MainTests(unittest.TestCase):

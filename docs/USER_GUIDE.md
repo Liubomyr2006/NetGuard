@@ -67,6 +67,20 @@ Display the available CLI options with:
 py -m netguard --help
 ```
 
+### Exporting results
+
+Add `--output` to write every address-and-port result to a file. JSON is the default format:
+
+```powershell
+py -m netguard authorized-host.example --ports 1-1024 --output scan-results.json
+```
+
+To export CSV instead:
+
+```powershell
+py -m netguard authorized-host.example --ports 1-1024 --output scan-results.csv --format csv
+```
+
 ## Project Structure
 
 The repository is organized into the following directories and files:
