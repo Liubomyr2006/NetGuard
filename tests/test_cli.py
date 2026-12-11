@@ -13,6 +13,25 @@ from netguard.models import ScanResult, ScanState
 
 class ResolveAddressesTests(unittest.TestCase):
 
+    def test_trims_whitespace_from_target(self):
+        records = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0)),
+        ]
+
+        with patch("netguard.cli.socket.getaddrinfo", return_value=records) as getaddrinfo:
+            addresses = resolve_addresses("  lab.example.edu  ")
+
+        getaddrinfo.assert_called_once_with(
+            "lab.example.edu",
+            0,
+            type=socket.SOCK_STREAM,
+        )
+        self.assertEqual(addresses, ["192.0.2.1"])
+
+    def test_rejects_empty_target(self):
+        with self.assertRaisesRegex(ValueError, "Host cannot be empty"):
+            resolve_addresses("   ")
+
     def test_removes_duplicate_addresses(self):
         records = [
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0)),
