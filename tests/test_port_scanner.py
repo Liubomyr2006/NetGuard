@@ -128,6 +128,21 @@ class ScanPortTests(unittest.TestCase):
         self.assertIsNone(result.service)
         self.assertIsNone(result.error)
 
+    def test_identifies_ssh_banner_split_across_chunks(self):
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.recv.side_effect = [b"SS", b"H-", b"2.0-OpenSSH_9.6\r\n"]
+
+        with patch(
+            "netguard.scanner.port_scanner.socket.create_connection",
+            return_value=connection,
+        ):
+            result = scan_port("127.0.0.1", 22)
+
+        self.assertEqual(result.state, ScanState.OPEN)
+        self.assertEqual(result.service, "SSH")
+        self.assertIsNone(result.error)
+
 
     def test_ssh_banner_timeout_keeps_port_open(self):
         connection = MagicMock()

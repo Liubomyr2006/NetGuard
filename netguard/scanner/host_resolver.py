@@ -2,6 +2,11 @@ import socket
 
 
 def resolve_addresses(target: str) -> list[str]:
+    if not isinstance(target, str) or not target.strip():
+        raise ValueError("Host cannot be empty")
+
+    target = target.strip()
+
     try:
         records = socket.getaddrinfo(
             target,

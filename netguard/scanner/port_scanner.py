@@ -37,17 +37,33 @@ def _validate_timeout(timeout: float) -> float:
 
 
 def _identify_ssh(connection, timeout: float) -> tuple[str | None, str | None]:
-    connection.settimeout(min(timeout, 0.75))
+    deadline = time.monotonic() + min(timeout, 0.75)
+    banner = b""
 
-    try:
-        banner = connection.recv(255)
-    except TimeoutError:
-        return None, None
-    except OSError as exc:
-        return None, f"SSH identification failed: {type(exc).__name__}: {exc}"
+    while len(banner) < 255:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
 
-    if banner.startswith(b"SSH-"):
-        return "SSH", None
+        connection.settimeout(remaining)
+
+        try:
+            chunk = connection.recv(255 - len(banner))
+        except TimeoutError:
+            break
+        except OSError as exc:
+            return None, f"SSH identification failed: {type(exc).__name__}: {exc}"
+
+        if not chunk:
+            break
+
+        banner += chunk
+
+        if banner.startswith(b"SSH-"):
+            return "SSH", None
+
+        if b"SSH-"[:len(banner)] != banner:
+            break
 
     return None, None
 
