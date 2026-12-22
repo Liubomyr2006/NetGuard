@@ -1,5 +1,3 @@
-"""Read-only, best-effort local checks. Never elevate or change policy."""
-
 import configparser
 import json
 import logging
@@ -250,7 +248,6 @@ def findings(data):
 
 
 def transitions(history, current):
-    """Report differences only between known observations."""
     events = []
     for key in ("firewall", "antivirus", "startup", "services", "updates", "listeners"):
         value = current.get(key)

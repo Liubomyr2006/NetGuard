@@ -1,5 +1,3 @@
-"""Read and write local reports without contacting the recorded hosts."""
-
 import csv
 import json
 import math
@@ -48,7 +46,6 @@ def parse_row(row: dict) -> ScanResult:
 
 
 def load_results(path: str | Path) -> list[ScanResult]:
-    """Validate the entire JSON array before replacing the current view."""
     with Path(path).open(encoding="utf-8-sig") as source:
         try:
             rows = json.load(source)
@@ -74,7 +71,6 @@ def _csv_cell(value):
 def export_results(
     path: str | Path, format_name: str, results: list[ScanResult]
 ) -> None:
-    """Replace the destination only after a complete report has been written."""
     if format_name not in FORMATS:
         raise ValueError(f"Unknown report format: {format_name}")
     if format_name == "pdf":
@@ -198,7 +194,6 @@ def _pdf(path, markup):
 
 
 def export_table(path, fmt, title, fields, rows):
-    """Export a table of records. Call PDF export on the Qt main thread."""
     if fmt not in FORMATS:
         raise ValueError(f"Unknown format: {fmt}")
     destination = Path(path)

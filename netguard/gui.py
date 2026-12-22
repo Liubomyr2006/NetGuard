@@ -1,5 +1,3 @@
-"""Qt desktop application. System reads run in workers, widgets stay on the GUI thread."""
-
 import logging
 import platform
 import queue

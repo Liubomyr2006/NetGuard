@@ -1,6 +1,5 @@
 from .options import TEXTS
 
-# Each line contains a key followed by Ukrainian, English, German and Russian.
 _STRINGS = """
 recent|Останні події|Recent events|Letzte Ereignisse|Недавние события
 home|Огляд|Overview|Übersicht|Обзор

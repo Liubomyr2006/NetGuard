@@ -1,5 +1,3 @@
-"""Real Qt widgets, isolated from the user's desktop and data."""
-
 import os
 import tempfile
 import time

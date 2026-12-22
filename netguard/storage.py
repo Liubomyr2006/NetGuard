@@ -1,5 +1,3 @@
-"""Per-user preferences and local report history."""
-
 import json
 import logging
 import os
@@ -137,7 +135,6 @@ class History:
         ).fetchall()
 
     def observe(self, name, value):
-        """Keep the last known state across restarts. Missing data is not a transition."""
         if value is None:
             return None
         with self.db:
@@ -163,8 +160,6 @@ class History:
 
 
 def compare(kind, before, after):
-    """Match by check name or by address and port. Ignore timing noise."""
-
     def index(rows):
         if kind == "scan":
             return {

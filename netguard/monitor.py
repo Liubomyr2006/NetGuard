@@ -1,5 +1,3 @@
-"""Read local OS counters and socket tables. No packet capture."""
-
 import logging
 import socket
 import sys
