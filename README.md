@@ -58,8 +58,6 @@ All application data is stored locally. No account, external database or cloud i
 
 </div>
 
-> [!NOTE]
-> Version 2.0.0 is available through the `release/2.0.0` branch. Windows binaries are distributed through GitHub Actions artifacts, which may require authentication and have a limited retention period.
 
 ---
 
