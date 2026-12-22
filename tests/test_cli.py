@@ -1,10 +1,11 @@
-import socket
 import csv
 import json
+import socket
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
 from netguard.cli import export_results, main, resolve_addresses
@@ -18,7 +19,7 @@ class ResolveAddressesTests(unittest.TestCase):
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0)),
         ]
 
-        with patch("netguard.cli.socket.getaddrinfo", return_value=records) as getaddrinfo:
+        with patch("netguard.scanner.host_resolver.socket.getaddrinfo", return_value=records) as getaddrinfo:
             addresses = resolve_addresses("  lab.example.edu  ")
 
         getaddrinfo.assert_called_once_with(
@@ -39,21 +40,21 @@ class ResolveAddressesTests(unittest.TestCase):
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.2", 0)),
         ]
 
-        with patch("netguard.cli.socket.getaddrinfo", return_value=records):
+        with patch("netguard.scanner.host_resolver.socket.getaddrinfo", return_value=records):
             addresses = resolve_addresses("lab.example.edu")
 
         self.assertEqual(addresses, ["192.0.2.1", "192.0.2.2"])
 
     def test_raises_value_error_for_dns_failure(self):
         with patch(
-            "netguard.cli.socket.getaddrinfo",
+            "netguard.scanner.host_resolver.socket.getaddrinfo",
             side_effect=socket.gaierror("DNS lookup failed"),
         ):
             with self.assertRaisesRegex(ValueError, "Could not resolve target"):
                 resolve_addresses("invalid.example")
 
     def test_raises_value_error_when_dns_returns_no_addresses(self):
-        with patch("netguard.cli.socket.getaddrinfo", return_value=[]):
+        with patch("netguard.scanner.host_resolver.socket.getaddrinfo", return_value=[]):
             with self.assertRaisesRegex(ValueError, "No IP addresses found"):
                 resolve_addresses("empty.example")
 
@@ -78,7 +79,7 @@ class ExportResultsTests(unittest.TestCase):
 
     def test_exports_json_results(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = f"{directory}\\results.json"
+            path = Path(directory) / "results.json"
             export_results(path, "json", self.results)
 
             with open(path, "r", encoding="utf-8") as output:
@@ -91,7 +92,7 @@ class ExportResultsTests(unittest.TestCase):
 
     def test_exports_csv_results(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = f"{directory}\\results.csv"
+            path = Path(directory) / "results.csv"
             export_results(path, "csv", self.results)
 
             with open(path, "r", encoding="utf-8", newline="") as output:

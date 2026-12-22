@@ -1,12 +1,11 @@
 import argparse
-import csv
-import json
 import math
-import socket
 from pathlib import Path
 
+from . import __version__
+from .models import ScanState
+from .reports import FORMATS, export_results
 from .scanner.host_resolver import resolve_addresses
-from .models import ScanResult, ScanState
 from .scanner.port_scanner import scan_ports
 
 
@@ -28,47 +27,13 @@ def _parse_port_range(value: str) -> tuple[int, int]:
     return start_port, end_port
 
 
-def export_results(
-    path: str,
-    format_name: str,
-    results: list[ScanResult],
-) -> None:
-    output_path = Path(path)
-    rows = [
-        {
-            "host": result.host,
-            "port": result.port,
-            "state": result.state.value,
-            "response_time": result.response_time,
-            "error": result.error,
-            "service": result.service,
-        }
-        for result in results
-    ]
-
-    if format_name == "json":
-        with output_path.open("w", encoding="utf-8") as output:
-            json.dump(rows, output, ensure_ascii=False, indent=2)
-        return
-
-    fieldnames = [
-        "host",
-        "port",
-        "state",
-        "response_time",
-        "error",
-        "service",
-    ]
-    with output_path.open("w", encoding="utf-8", newline="") as output:
-        writer = csv.DictWriter(output, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="NetGuard",
         description="Scan a TCP port range on one authorized host.",
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}"
     )
     parser.add_argument(
         "target",
@@ -90,16 +55,18 @@ def main() -> None:
     parser.add_argument(
         "--output",
         metavar="PATH",
-        help="Export scan results to a CSV or JSON file",
+        help="Export scan results to a JSON, CSV, PDF or HTML file",
     )
     parser.add_argument(
         "--format",
-        choices=("csv", "json"),
-        default="json",
-        help="Export format (default: json)",
+        choices=FORMATS,
+        help="Override the output extension (fallback: json)",
     )
 
     args = parser.parse_args()
+
+    if args.format and not args.output:
+        parser.error("--format requires --output")
 
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("--timeout must be a positive, finite number")
@@ -151,9 +118,11 @@ def main() -> None:
         print("NO OPEN ports found")
 
     if args.output:
+        suffix = Path(args.output).suffix.lower().lstrip(".")
+        format_name = args.format or (suffix if suffix in FORMATS else "json")
         try:
-            export_results(args.output, args.format, all_results)
-        except OSError as exc:
+            export_results(args.output, format_name, all_results)
+        except (OSError, ValueError) as exc:
             parser.error(f"Could not write export file {args.output!r}: {exc}")
         print(f"results exported to: {args.output}")
 

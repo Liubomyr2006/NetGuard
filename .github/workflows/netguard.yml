@@ -1,0 +1,67 @@
+name: NetGuard
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ['3.10', '3.13']
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python run_gui.py --smoke-test
+  windows:
+    if: github.event_name != 'pull_request'
+    needs: tests
+    timeout-minutes: 15
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-build.txt
+      - name: Check Windows providers
+        shell: pwsh
+        run: |
+          python -c "from netguard.audit import windows_status; data = windows_status(); print({key: value is not None for key, value in data.items()}); assert data['firewall'] or data['startup'] is not None"
+      - name: Locate Inno Setup
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup -y --no-progress
+          }
+      - run: ./build_windows.ps1
+        shell: pwsh
+      - name: Verify installation and removal on the runner
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'NetGuardTest'
+          $install = Start-Process 'dist\NetGuard-2.0.0-Setup.exe' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$target`"") -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Installation failed' }
+          $exe = Join-Path $target 'NetGuard.exe'
+          $test = Start-Process $exe -ArgumentList '--smoke-test' -PassThru
+          if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) { throw 'Installed app failed' }
+          $remove = Start-Process (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+          if ($remove.ExitCode -ne 0 -or (Test-Path $exe)) { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetGuard-2.0.0-Windows-x64
+          path: |
+            dist/NetGuard-2.0.0-Setup.exe
+            dist/NetGuard-portable.zip
+          if-no-files-found: error

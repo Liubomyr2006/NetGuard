@@ -8,3 +8,7 @@ scan_results.json
 /build/
 /dist/
 /NetGuard.spec
+*.spec
+*.sqlite*
+*.log
+.ruff_cache/

@@ -1,936 +1,920 @@
-import math
+import logging
+import platform
 import queue
+import sys
 import threading
-import tkinter as tk
-from collections import Counter
-from tkinter import messagebox, ttk
+import time
+from collections import Counter, deque
+from datetime import datetime
+from pathlib import Path
 
-import customtkinter as ctk
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFileDialog,
+    QFormLayout,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QStackedWidget,
+    QSystemTrayIcon,
+    QVBoxLayout,
+    QWidget,
+)
 
+from . import __version__, audit, monitor, reports
+from .i18n import TEXTS
+from .options import LANGUAGES, parse_scan_options
 from .scanner.host_resolver import resolve_addresses
 from .scanner.port_scanner import scan_ports
+from .storage import History, Settings, compare, data_dir, setup_logs
+from .widgets import Chart, Table, icon, palette, style
 
+log = logging.getLogger(__name__)
 
-LANGUAGES = {
-    "Українська": "uk",
-    "English": "en",
-    "Deutsch": "de",
-    "Русский": "ru",
-}
 
-TEXTS = {
-    "uk": {
-        "title": "NetGuard",
-        "subtitle": "TCP-СКАНЕР ПОРТІВ · ВЕРСІЯ 1.1",
-        "language": "Мова",
-        "target": "Ціль",
-        "host": "Хост",
-        "target_hint": "Введи одну видану IP-адресу або домен.",
-        "settings": "Параметри сканування",
-        "first_port": "Перший порт",
-        "last_port": "Останній порт",
-        "timeout": "Таймаут (секунди)",
-        "workers": "Потоки (1–200)",
-        "start": "Почати сканування",
-        "cancel": "Скасувати",
-        "cancelling": "Зупиняю сканування…",
-        "cancelled": "Скасовано: отримано {completed} із {total} результатів.",
-        "clear": "Очистити",
-        "scanned": "Перевірено",
-        "open": "Відкриті",
-        "closed": "Закриті",
-        "filtered": "Фільтровані",
-        "error": "Помилки",
-        "results": "Результати портів",
-        "port": "Порт",
-        "state": "Стан",
-        "response_time": "Час відповіді",
-        "details": "Деталі",
-        "ready": "Готово",
-        "scanning": "Сканування {target}…",
-        "finished": (
-            "Завершено: {total}; відкриті — {open}, закриті — {closed}, "
-            "фільтровані — {filtered}, помилки — {error}."
-        ),
-        "scan_failed": "Помилка сканування",
-        "invalid_settings": "Некоректні параметри",
-        "invalid_target": "Введи одну IP-адресу або домен, не список чи підмережу.",
-        "invalid_numbers": "Порти й потоки мають бути цілими числами; таймаут — числом.",
-        "invalid_range": "Діапазон портів має бути від 1 до 65535.",
-        "invalid_timeout": "Таймаут має бути додатним скінченним числом.",
-        "invalid_workers": "Кількість потоків має бути від 1 до 200.",
-        "confirm_title": "Дозвіл на сканування",
-        "confirm": "Підтверди, що маєш дозвіл сканувати {target}.",
-        "state_open": "ВІДКРИТИЙ",
-        "state_closed": "ЗАКРИТИЙ",
-        "state_filtered": "ФІЛЬТРОВАНИЙ",
-        "state_error": "ПОМИЛКА",
-    },
-    "en": {
-        "title": "NetGuard",
-        "subtitle": "TCP PORT SCANNER · VERSION 1.1",
-        "language": "Language",
-        "target": "Target",
-        "host": "Host",
-        "target_hint": "Enter one assigned IP address or domain.",
-        "settings": "Scan settings",
-        "first_port": "First port",
-        "last_port": "Last port",
-        "timeout": "Timeout (seconds)",
-        "workers": "Workers (1–200)",
-        "start": "Start scan",
-        "cancel": "Cancel",
-        "cancelling": "Stopping scan…",
-        "cancelled": "Cancelled: received {completed} of {total} results.",
-        "clear": "Clear",
-        "scanned": "Scanned",
-        "open": "Open",
-        "closed": "Closed",
-        "filtered": "Filtered",
-        "error": "Errors",
-        "results": "Port results",
-        "port": "Port",
-        "state": "State",
-        "response_time": "Response time",
-        "details": "Details",
-        "ready": "Ready",
-        "scanning": "Scanning {target}…",
-        "finished": (
-            "Finished: {total}; open — {open}, closed — {closed}, "
-            "filtered — {filtered}, errors — {error}."
-        ),
-        "scan_failed": "Scan failed",
-        "invalid_settings": "Invalid settings",
-        "invalid_target": "Enter one IP address or domain, not a list or subnet.",
-        "invalid_numbers": "Ports and workers must be whole numbers; timeout must be numeric.",
-        "invalid_range": "Port range must be between 1 and 65535.",
-        "invalid_timeout": "Timeout must be a positive, finite number.",
-        "invalid_workers": "Workers must be between 1 and 200.",
-        "confirm_title": "Scan authorization",
-        "confirm": "Confirm that you have permission to scan {target}.",
-        "state_open": "OPEN",
-        "state_closed": "CLOSED",
-        "state_filtered": "FILTERED",
-        "state_error": "ERROR",
-    },
-    "de": {
-        "title": "NetGuard",
-        "subtitle": "TCP-PORTSCANNER · VERSION 1.1",
-        "language": "Sprache",
-        "target": "Ziel",
-        "host": "Host",
-        "target_hint": "Gib eine zugewiesene IP-Adresse oder Domain ein.",
-        "settings": "Scan-Einstellungen",
-        "first_port": "Erster Port",
-        "last_port": "Letzter Port",
-        "timeout": "Zeitlimit (Sekunden)",
-        "workers": "Threads (1–200)",
-        "start": "Scan starten",
-        "cancel": "Abbrechen",
-        "cancelling": "Scan wird angehalten…",
-        "cancelled": "Abgebrochen: {completed} von {total} Ergebnissen erhalten.",
-        "clear": "Leeren",
-        "scanned": "Geprüft",
-        "open": "Offen",
-        "closed": "Geschlossen",
-        "filtered": "Gefiltert",
-        "error": "Fehler",
-        "results": "Port-Ergebnisse",
-        "port": "Port",
-        "state": "Status",
-        "response_time": "Antwortzeit",
-        "details": "Details",
-        "ready": "Bereit",
-        "scanning": "{target} wird gescannt…",
-        "finished": (
-            "Abgeschlossen: {total}; offen — {open}, geschlossen — {closed}, "
-            "gefiltert — {filtered}, Fehler — {error}."
-        ),
-        "scan_failed": "Scan fehlgeschlagen",
-        "invalid_settings": "Ungültige Einstellungen",
-        "invalid_target": "Gib eine einzelne IP-Adresse oder Domain ein, keine Liste oder Subnetz.",
-        "invalid_numbers": "Ports und Threads müssen Ganzzahlen sein; das Zeitlimit muss numerisch sein.",
-        "invalid_range": "Der Portbereich muss zwischen 1 und 65535 liegen.",
-        "invalid_timeout": "Das Zeitlimit muss eine positive, endliche Zahl sein.",
-        "invalid_workers": "Die Thread-Anzahl muss zwischen 1 und 200 liegen.",
-        "confirm_title": "Scan-Berechtigung",
-        "confirm": "Bestätige, dass du {target} scannen darfst.",
-        "state_open": "OFFEN",
-        "state_closed": "GESCHLOSSEN",
-        "state_filtered": "GEFILTERT",
-        "state_error": "FEHLER",
-    },
-    "ru": {
-        "title": "NetGuard",
-        "subtitle": "TCP-СКАНЕР ПОРТОВ · ВЕРСИЯ 1.1",
-        "language": "Язык",
-        "target": "Цель",
-        "host": "Хост",
-        "target_hint": "Введи один выданный IP-адрес или домен.",
-        "settings": "Параметры сканирования",
-        "first_port": "Первый порт",
-        "last_port": "Последний порт",
-        "timeout": "Таймаут (секунды)",
-        "workers": "Потоки (1–200)",
-        "start": "Начать сканирование",
-        "cancel": "Отмена",
-        "cancelling": "Останавливаю сканирование…",
-        "cancelled": "Отменено: получено {completed} из {total} результатов.",
-        "clear": "Очистить",
-        "scanned": "Проверено",
-        "open": "Открыты",
-        "closed": "Закрыты",
-        "filtered": "Фильтруются",
-        "error": "Ошибки",
-        "results": "Результаты портов",
-        "port": "Порт",
-        "state": "Состояние",
-        "response_time": "Время ответа",
-        "details": "Детали",
-        "ready": "Готово",
-        "scanning": "Сканирование {target}…",
-        "finished": (
-            "Готово: {total}; открытых — {open}, закрытых — {closed}, "
-            "фильтруемых — {filtered}, ошибок — {error}."
-        ),
-        "scan_failed": "Ошибка сканирования",
-        "invalid_settings": "Некорректные параметры",
-        "invalid_target": "Введи один IP-адрес или домен, не список и не подсеть.",
-        "invalid_numbers": "Порты и потоки должны быть целыми числами; таймаут — числом.",
-        "invalid_range": "Диапазон портов должен быть от 1 до 65535.",
-        "invalid_timeout": "Таймаут должен быть положительным конечным числом.",
-        "invalid_workers": "Количество потоков должно быть от 1 до 200.",
-        "confirm_title": "Разрешение на сканирование",
-        "confirm": "Подтверди, что у тебя есть разрешение сканировать {target}.",
-        "state_open": "ОТКРЫТ",
-        "state_closed": "ЗАКРЫТ",
-        "state_filtered": "ФИЛЬТРУЕТСЯ",
-        "state_error": "ОШИБКА",
-    },
-}
+def label(text, role=""):
+    widget = QLabel(text)
+    widget.setTextFormat(Qt.PlainText)
+    widget.setObjectName(role)
+    return widget
 
 
-def parse_scan_options(
-    target_text: str,
-    start_port_text: str,
-    end_port_text: str,
-    timeout_text: str,
-    workers_text: str,
-    language: str = "uk",
-) -> tuple[str, int, int, float, int]:
-    text = TEXTS[language]
-    target = target_text.strip()
+def button(text, action, role=""):
+    widget = QPushButton(text)
+    widget.setObjectName(role)
+    widget.clicked.connect(action)
+    return widget
 
-    if (
-        not target
-        or any(character.isspace() for character in target)
-        or "/" in target
-        or "," in target
-    ):
-        raise ValueError(text["invalid_target"])
 
-    try:
-        start_port = int(start_port_text)
-        end_port = int(end_port_text)
-        timeout = float(timeout_text)
-        workers = int(workers_text)
-    except ValueError as exc:
-        raise ValueError(text["invalid_numbers"]) from exc
-
-    if not (1 <= start_port <= end_port <= 65535):
-        raise ValueError(text["invalid_range"])
-
-    if not math.isfinite(timeout) or timeout <= 0:
-        raise ValueError(text["invalid_timeout"])
-
-    if not (1 <= workers <= 200):
-        raise ValueError(text["invalid_workers"])
-
-    return target, start_port, end_port, timeout, workers
-
-
-class NetGuardWindow:
-
-
-    def __init__(self, root):
-        self.root = root
-        self.root.title("NetGuard 1.1")
-        self.root.geometry("1100x760")
-        self.root.minsize(850, 620)
-
-        self.events = queue.Queue()
-        self.pending_results = []
-        self.render_index = 0
-        self.status_key = "ready"
-        self.status_args = {}
-
-        self.metric_values = {}
-        self.metric_labels = {}
-        self.field_labels = {}
-
-        self.scan_active = False
-        self.cancel_event = None
-        self.total_attempts = 0
-        self.completed_attempts = 0
-        self.state_counts = Counter()
-
-        self._build_window()
-        self._apply_language()
-        self.root.after(100, self._poll_events)
-
-
-    def _locale(self):
-        return LANGUAGES.get(self.language_picker.get(), "uk")
-
-
-    def _t(self, key, **values):
-        return TEXTS[self._locale()][key].format(**values)
-
-
-    def _set_status(self, key, **values):
-        self.status_key = key
-        self.status_args = values
-        self.status_label.configure(text=self._t(key, **values))
-
-
-    def _build_window(self):
-        self.root.grid_columnconfigure(0, weight=1)
-        self.root.grid_rowconfigure(0, weight=1)
-
-        self.main = ctk.CTkFrame(
-            self.root,
-            fg_color="#f3f6fb",
-            corner_radius=0,
-        )
-        self.main.grid(row=0, column=0, sticky="nsew", padx=22, pady=20)
-        self.main.grid_columnconfigure(0, weight=1)
-        self.main.grid_rowconfigure(5, weight=1)
-
-        header = ctk.CTkFrame(self.main, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", pady=(0, 18))
-        header.grid_columnconfigure(0, weight=1)
-
-        self.title_label = ctk.CTkLabel(
-            header,
-            text="",
-            font=ctk.CTkFont(family="Segoe UI", size=28, weight="bold"),
-            text_color="#162033",
-        )
-        self.title_label.grid(row=0, column=0, sticky="w")
-
-        self.subtitle_label = ctk.CTkLabel(
-            header,
-            text="",
-            font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-            text_color="#718096",
-        )
-        self.subtitle_label.grid(row=1, column=0, sticky="w", pady=(3, 0))
-
-        self.language_label = ctk.CTkLabel(
-            header,
-            text="",
-            text_color="#526176",
-            font=ctk.CTkFont(size=11),
-        )
-        self.language_label.grid(row=0, column=1, padx=(10, 8), sticky="e")
-
-        self.language_picker = ctk.CTkComboBox(
-            header,
-            values=list(LANGUAGES),
-            width=150,
-            state="readonly",
-            command=self._on_language_change,
-            corner_radius=8,
-        )
-        self.language_picker.set("Українська")
-        self.language_picker.grid(row=0, column=2, sticky="e")
-
-        self._build_target_card()
-        self._build_settings_card()
-        self._build_controls()
-        self._build_metrics()
-        self._build_results()
-
-        self.status_label = ctk.CTkLabel(
-            self.main,
-            text="",
-            anchor="w",
-            text_color="#667085",
-            font=ctk.CTkFont(size=11),
-        )
-        self.status_label.grid(row=6, column=0, sticky="ew", pady=(10, 0))
-
-
-    def _card(self, parent, **grid_options):
-        card = ctk.CTkFrame(
-            parent,
-            fg_color="#ffffff",
-            corner_radius=12,
-            border_width=1,
-            border_color="#e3e9f2",
-        )
-        card.grid(**grid_options)
-        return card
-
-
-    def _build_target_card(self):
-        card = self._card(
-            self.main,
-            row=1,
-            column=0,
-            sticky="ew",
-            pady=(0, 12),
-        )
-        card.grid_columnconfigure(0, weight=1)
-
-        self.target_label = ctk.CTkLabel(
-            card,
-            text="",
-            text_color="#526176",
-            font=ctk.CTkFont(size=11, weight="bold"),
-        )
-        self.target_label.grid(row=0, column=0, sticky="w", padx=16, pady=(13, 2))
-
-        self.target_entry = ctk.CTkEntry(
-            card,
-            height=40,
-            placeholder_text="192.168.1.10",
-            corner_radius=8,
-            border_color="#d7dfeb",
-        )
-        self.target_entry.grid(
-            row=1,
-            column=0,
-            sticky="ew",
-            padx=16,
-            pady=(4, 2),
-        )
-
-        self.target_hint = ctk.CTkLabel(
-            card,
-            text="",
-            text_color="#8792a2",
-            font=ctk.CTkFont(size=10),
-        )
-        self.target_hint.grid(row=2, column=0, sticky="w", padx=16, pady=(2, 13))
-
-
-    def _build_settings_card(self):
-        card = self._card(
-            self.main,
-            row=2,
-            column=0,
-            sticky="ew",
-            pady=(0, 12),
-        )
-
-        for column in range(4):
-            card.grid_columnconfigure(column, weight=1)
-
-        self.settings_label = ctk.CTkLabel(
-            card,
-            text="",
-            text_color="#162033",
-            font=ctk.CTkFont(size=13, weight="bold"),
-        )
-        self.settings_label.grid(
-            row=0,
-            column=0,
-            columnspan=4,
-            sticky="w",
-            padx=16,
-            pady=(13, 8),
-        )
-
-        self._add_field(card, "first_port", "1", 0)
-        self._add_field(card, "last_port", "1024", 1)
-        self._add_field(card, "timeout", "2.0", 2)
-        self._add_field(card, "workers", "20", 3)
-
-
-    def _add_field(self, parent, key, default, column):
-        label = ctk.CTkLabel(
-            parent,
-            text="",
-            text_color="#667085",
-            font=ctk.CTkFont(size=10),
-        )
-        label.grid(row=1, column=column, sticky="w", padx=16)
-        self.field_labels[key] = label
-
-        entry = ctk.CTkEntry(
-            parent,
-            height=38,
-            corner_radius=8,
-            border_color="#d7dfeb",
-        )
-        entry.insert(0, default)
-        entry.grid(
-            row=2,
-            column=column,
-            sticky="ew",
-            padx=16,
-            pady=(4, 15),
-        )
-
-        setattr(self, f"{key}_entry", entry)
-
-
-    def _build_controls(self):
-        controls = ctk.CTkFrame(self.main, fg_color="transparent")
-        controls.grid(row=3, column=0, sticky="ew", pady=(0, 12))
-        controls.grid_columnconfigure(2, weight=1)
-
-        self.scan_button = ctk.CTkButton(
-            controls,
-            text="",
-            height=40,
-            width=180,
-            corner_radius=9,
-            fg_color="#2563eb",
-            hover_color="#1d4ed8",
-            font=ctk.CTkFont(size=12, weight="bold"),
-            command=self._start_scan,
-        )
-        self.scan_button.grid(row=0, column=0, sticky="w")
-
-        self.clear_button = ctk.CTkButton(
-            controls,
-            text="",
-            height=40,
-            width=110,
-            corner_radius=9,
-            fg_color="#ffffff",
-            hover_color="#edf2f7",
-            text_color="#344054",
-            border_width=1,
-            border_color="#d7dfeb",
-            command=self._clear_results,
-        )
-        self.clear_button.grid(row=0, column=1, sticky="w", padx=(8, 0))
-
-        self.progress = ctk.CTkProgressBar(
-            controls,
-            width=190,
-            height=8,
-            corner_radius=5,
-            progress_color="#2563eb",
-        )
-        self.progress.grid(row=0, column=2, sticky="e")
-        self.progress.set(0)
-
-
-    def _build_metrics(self):
-        row = ctk.CTkFrame(self.main, fg_color="transparent")
-        row.grid(row=4, column=0, sticky="ew", pady=(0, 12))
-
-        metrics = (
-            ("scanned", "#172033"),
-            ("open", "#138a5b"),
-            ("closed", "#c2414b"),
-            ("filtered", "#b76e00"),
-            ("error", "#667085"),
-        )
-
-        for column, (key, color) in enumerate(metrics):
-            row.grid_columnconfigure(column, weight=1)
-
-            card = ctk.CTkFrame(
-                row,
-                fg_color="#ffffff",
-                corner_radius=11,
-                border_width=1,
-                border_color="#e3e9f2",
-            )
-            card.grid(
-                row=0,
-                column=column,
-                sticky="ew",
-                padx=(0 if column == 0 else 5, 0 if column == 4 else 5),
-            )
-
-            label = ctk.CTkLabel(
-                card,
-                text="",
-                text_color="#718096",
-                font=ctk.CTkFont(size=10, weight="bold"),
-            )
-            label.pack(anchor="w", padx=13, pady=(11, 0))
-            self.metric_labels[key] = label
-
-            value = ctk.CTkLabel(
-                card,
-                text="0",
-                text_color=color,
-                font=ctk.CTkFont(size=23, weight="bold"),
-            )
-            value.pack(anchor="w", padx=13, pady=(1, 10))
-            self.metric_values[key] = value
-
-
-    def _build_results(self):
-        card = self._card(
-            self.main,
-            row=5,
-            column=0,
-            sticky="nsew",
-        )
-        card.grid_columnconfigure(0, weight=1)
-        card.grid_rowconfigure(1, weight=1)
-
-        self.results_label = ctk.CTkLabel(
-            card,
-            text="",
-            text_color="#162033",
-            font=ctk.CTkFont(size=13, weight="bold"),
-        )
-        self.results_label.grid(
-            row=0,
-            column=0,
-            sticky="w",
-            padx=15,
-            pady=(12, 8),
-        )
-
-        table_frame = ctk.CTkFrame(card, fg_color="#ffffff", corner_radius=8)
-        table_frame.grid(
-            row=1,
-            column=0,
-            sticky="nsew",
-            padx=12,
-            pady=(0, 12),
-        )
-        table_frame.grid_columnconfigure(0, weight=1)
-        table_frame.grid_rowconfigure(0, weight=1)
-
-        style = ttk.Style(self.root)
-        if "clam" in style.theme_names():
-            style.theme_use("clam")
-
-        style.configure(
-            "NetGuard.Treeview",
-            background="#ffffff",
-            fieldbackground="#ffffff",
-            foreground="#243047",
-            rowheight=32,
-            borderwidth=0,
-            font=("Segoe UI", 9),
-        )
-        style.configure(
-            "NetGuard.Treeview.Heading",
-            background="#f5f7fb",
-            foreground="#526176",
-            padding=(8, 9),
-            font=("Segoe UI", 9, "bold"),
-            relief="flat",
-        )
-        style.map(
-            "NetGuard.Treeview",
-            background=[("selected", "#dbeafe")],
-            foreground=[("selected", "#162033")],
-        )
-
-        columns = ("host", "port", "state", "response_time", "details")
-        self.results = ttk.Treeview(
-            table_frame,
-            columns=columns,
-            show="headings",
-            style="NetGuard.Treeview",
-            selectmode="browse",
-        )
-        self.results.grid(row=0, column=0, sticky="nsew")
-
-        self.results.column("port", width=90, anchor="center", stretch=False)
-        self.results.column("host", width=140, anchor="w", stretch=False)
-        self.results.column("state", width=150, anchor="center", stretch=False)
-        self.results.column(
-            "response_time",
-            width=150,
-            anchor="center",
-            stretch=False,
-        )
-        self.results.column("details", width=420, anchor="w")
-
-        self.results.tag_configure("open", foreground="#138a5b")
-        self.results.tag_configure("closed", foreground="#c2414b")
-        self.results.tag_configure("filtered", foreground="#b76e00")
-        self.results.tag_configure("error", foreground="#667085")
-
-        scrollbar = ctk.CTkScrollbar(
-            table_frame,
-            orientation="vertical",
-            command=self.results.yview,
-        )
-        scrollbar.grid(row=0, column=1, sticky="ns", padx=(4, 0))
-        self.results.configure(yscrollcommand=scrollbar.set)
-
-
-    def _on_language_change(self, _choice=None):
-        self._apply_language()
-
-
-    def _apply_language(self):
-        text = TEXTS[self._locale()]
-        self.root.title(f"{text['title']} 1.1")
-
-        self.title_label.configure(text=text["title"])
-        self.subtitle_label.configure(text=text["subtitle"])
-        self.language_label.configure(text=text["language"])
-        self.target_label.configure(text=text["target"])
-        self.target_hint.configure(text=text["target_hint"])
-        self.settings_label.configure(text=text["settings"])
-        if self.scan_active:
-            self.scan_button.configure(text=text["cancel"], command=self._cancel_scan)
+def line(layout, *items):
+    row = QHBoxLayout()
+    row.setSpacing(9)
+    for item in items:
+        if item is None:
+            row.addStretch()
         else:
-            self.scan_button.configure(text=text["start"], command=self._start_scan)
-        self.clear_button.configure(text=text["clear"])
-        self.results_label.configure(text=text["results"])
-
-        for key, label in self.field_labels.items():
-            label.configure(text=text[key])
-
-        for key, label in self.metric_labels.items():
-            label.configure(text=text[key])
-
-        self.results.heading("port", text=text["port"])
-        self.results.heading("host", text=text["host"])
-        self.results.heading("state", text=text["state"])
-        self.results.heading("response_time", text=text["response_time"])
-        self.results.heading("details", text=text["details"])
-
-        self._set_status(self.status_key, **self.status_args)
+            row.addWidget(item)
+    layout.addLayout(row)
+    return row
 
 
-    def _start_scan(self):
-        language = self._locale()
+def card():
+    widget = QFrame()
+    widget.setObjectName("card")
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(17, 14, 17, 14)
+    layout.setSpacing(8)
+    return widget, layout
 
+
+def timestamp(seconds):
+    return datetime.fromtimestamp(seconds).strftime("%Y-%m-%d  %H:%M:%S")
+
+
+class NetGuardWindow(QMainWindow):
+    pages = ("home", "network", "audit", "scan", "history", "events", "prefs")
+
+
+    def __init__(self, folder=None, start=True):
+        super().__init__()
+        self.folder = folder or data_dir()
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.settings = Settings.load(self.folder / "settings.toml")
+        self.t = TEXTS[self.settings.language]
+        self.history = History(self.folder / "history.sqlite3")
+        self.history.prune(self.settings.retention)
+        self.jobs = set()
+        self.inbox = queue.Queue()
+        self.traffic = monitor.Traffic()
+        self.samples = deque(maxlen=60)
+        self.socket_rows = []
+        self.audit_rows = []
+        self.scan_rows = []
+        self.cancel = threading.Event()
+        self.total = 0
+        self.setWindowTitle(f"NetGuard {__version__}")
+        self.setWindowIcon(icon("brand"))
+        self.resize(1190, 800)
+        self.setMinimumSize(720, 520)
+        self.tray = QSystemTrayIcon(self.windowIcon(), self)
+        self.tray.setToolTip("NetGuard")
+        self.tray.activated.connect(lambda *_: self.showNormal())
+        self.build()
+        self.apply_theme()
+        self.show_page(0)
+        self.tick = QTimer(self)
+        self.tick.timeout.connect(self.pump)
+        self.tick.start(80)
+        self.refresh = QTimer(self)
+        self.refresh.timeout.connect(self.poll)
+        self.security = QTimer(self)
+        self.security.timeout.connect(lambda: self.check(False))
+        self.cleanup = QTimer(self)
+        self.cleanup.timeout.connect(self.prune)
+        if start:
+            self.refresh.start(self.settings.interval * 1000)
+            self.security.start(60000)
+            self.cleanup.start(3600000)
+            self.poll()
+            self.check(True)
+
+
+    def build(self):
+        t = self.t
+        body = QWidget()
+        self.setCentralWidget(body)
+        layout = QHBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.rail = QFrame()
+        self.rail.setObjectName("rail")
+        nav = QVBoxLayout(self.rail)
+        nav.setContentsMargins(12, 24, 12, 16)
+        nav.setSpacing(6)
+        badge = label("")
+        badge.setPixmap(icon("brand").pixmap(32, 32))
+        self.brand = label("NetGuard", "brand")
+        line(nav, badge, self.brand, None)
+        nav.addSpacing(23)
+        self.group = QButtonGroup(self)
+        for i, key in enumerate(self.pages):
+            if key == "prefs":
+                nav.addStretch()
+            b = button(t[key], lambda checked=False, n=i: self.show_page(n), "nav")
+            b.setCheckable(True)
+            b.setIconSize(QSize(21, 21))
+            b.setToolTip(t[key])
+            b.setAccessibleName(t[key])
+            self.group.addButton(b, i)
+            nav.addWidget(b)
+        self.version = label(f"   v{__version__}    ·    {platform.system()}", "muted")
+        nav.addWidget(self.version)
+        layout.addWidget(self.rail)
+        main = QVBoxLayout()
+        main.setContentsMargins(22, 20, 22, 12)
+        main.setSpacing(14)
+        self.heading = label("", "heading")
+        self.live = label(t["loading_data"], "live")
+        line(main, self.heading, None, self.live)
+        self.stack = QStackedWidget()
+        main.addWidget(self.stack, 1)
+        self.status = label(t["local"] + "   ·   " + platform.node(), "muted")
+        self.status.setWordWrap(True)
+        main.addWidget(self.status)
+        layout.addLayout(main, 1)
+        for key in self.pages:
+            area = QScrollArea()
+            area.setWidgetResizable(True)
+            page = QWidget()
+            page.setObjectName("page")
+            col = QVBoxLayout(page)
+            col.setContentsMargins(0, 0, 3, 0)
+            col.setSpacing(14)
+            getattr(self, "build_" + key)(col)
+            area.setWidget(page)
+            self.stack.addWidget(area)
+
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "metrics"):
+            return
+        compact = self.width() < 990
+        self.rail.setFixedWidth(72 if compact else 207)
+        self.brand.setVisible(not compact)
+        self.version.setVisible(not compact)
+        for i, key in enumerate(self.pages):
+            self.group.button(i).setText("" if compact else "  " + self.t[key])
+        columns = 2 if self.width() < 900 else 4
+        for i, widget in enumerate(self.metrics):
+            self.grid.addWidget(widget, i // columns, i % columns)
+
+
+    def show_page(self, index):
+        self.stack.setCurrentIndex(index)
+        self.group.button(index).setChecked(True)
+        key = self.pages[index]
+        self.heading.setText(self.t[key])
+        if key == "history":
+            self.load_history()
+        if key == "events":
+            self.load_events()
+
+
+    def apply_theme(self):
+        dark = self.settings.theme == "dark"
+        bg, card_bg, _, fg, muted, accent, up, hover, _ = palette(dark)
+        pal = QPalette()
+        for role, value in (
+            (QPalette.Window, bg),
+            (QPalette.WindowText, fg),
+            (QPalette.Text, fg),
+            (QPalette.Base, card_bg),
+            (QPalette.Button, card_bg),
+            (QPalette.ButtonText, fg),
+            (QPalette.Highlight, hover),
+            (QPalette.HighlightedText, fg),
+        ):
+            pal.setColor(role, QColor(value))
+        QApplication.setPalette(pal)
+        self.setStyleSheet(style(dark))
+        self.chart.dark = dark
+        self.chart.update()
+        for key, c in (("download", accent), ("upload", up)):
+            self.metric_labels[key].setStyleSheet(f"color:{c}")
+        for i, key in enumerate(self.pages):
+            self.group.button(i).setIcon(
+                icon(key, accent if key in ("home", "network") else muted)
+            )
+        self.tray.setVisible(
+            self.settings.notifications and QSystemTrayIcon.isSystemTrayAvailable()
+        )
+
+
+    def build_home(self, col):
+        t = self.t
+        self.grid = QGridLayout()
+        self.grid.setSpacing(12)
+        self.metrics = []
+        self.metric_labels = {}
+        self.values = {}
+        for i, key in enumerate(("download", "upload", "TCP", "UDP")):
+            widget, v = card()
+            self.metrics.append(widget)
+            self.metric_labels[key] = label(t.get(key, key), "muted")
+            self.values[key] = label("…", "metric")
+            v.addWidget(self.metric_labels[key])
+            v.addWidget(self.values[key])
+            self.grid.addWidget(widget, 0, i)
+        col.addLayout(self.grid)
+        panel, box = card()
+        self.interface = QComboBox()
+        self.interface.addItem(t["all"])
+        self.interface.setMaximumWidth(228)
+        self.interface.currentIndexChanged.connect(self.change_interface)
+        line(box, label(t["traffic"], "section"), None, self.interface)
+        self.chart = Chart(t)
+        box.addWidget(self.chart, 1)
+        col.addWidget(panel, 3)
+        line(
+            col,
+            label(t["recent"], "section"),
+            None,
+            button(t["events"] + "  ›", lambda: self.show_page(5)),
+        )
+        self.recent = Table([t["when"], t["type"], t["message"]])
+        col.addWidget(self.recent, 2)
+
+
+    def build_network(self, col):
+        t = self.t
+        col.addWidget(label(t["interfaces"], "section"))
+        self.adapters = Table(
+            [t["interface"], "↓ /s", "↑ /s", t["received"], t["sent"]]
+        )
+        col.addWidget(self.adapters, 1)
+        self.protocol = QComboBox()
+        self.protocol.addItems(["TCP + UDP", "TCP", "UDP", "LISTEN"])
+        self.protocol.currentIndexChanged.connect(self.render_sockets)
+        line(col, label(t["connections"], "section"), None, self.protocol)
+        self.connections = Table(
+            ["TCP / UDP", t["address"], t["remote"], t["state"], t["process"], "PID"]
+        )
+        col.addWidget(self.connections, 3)
+        col.addWidget(label(t["socket_note"], "muted"))
+
+
+    def render_sockets(self):
+        value = self.protocol.currentText()
+        self.connections.fill(
+            r for r in self.socket_rows if value == "TCP + UDP" or value in (r[0], r[3])
+        )
+
+
+    def change_interface(self):
+        self.samples.clear()
+        self.chart.points = []
+        self.chart.update()
+        self.values["download"].setText("…")
+        self.values["upload"].setText("…")
+
+
+    def poll(self):
+        self.submit("network", monitor.sample, self.display_sample)
+
+
+    def display_sample(self, data):
+        t = self.t
+        if data["errors"]:
+            self.live.setText(t["partial"] + " · " + ", ".join(data["errors"]))
+        else:
+            self.live.setText("●  " + t["live"] + "   " + time.strftime("%H:%M:%S"))
+        if "sockets" in data:
+            self.socket_rows = data["sockets"]
+            self.render_sockets()
+            counts = Counter(r[0] for r in self.socket_rows)
+            for proto in ("TCP", "UDP"):
+                self.values[proto].setText(str(counts[proto]))
+        else:
+            self.socket_rows = []
+            self.render_sockets()
+            for proto in ("TCP", "UDP"):
+                self.values[proto].setText("?")
+        if "traffic" not in data:
+            self.change_interface()
+            self.traffic = monitor.Traffic()
+            self.adapters.fill([])
+            return
+        counters, now = data["traffic"]
+        rows = self.traffic.update(counters, now)
+        self.adapters.fill((r[0], *(monitor.rate(v) for v in r[1:])) for r in rows)
+        names = [t["all"], *sorted(counters)]
+        if names != [self.interface.itemText(i) for i in range(self.interface.count())]:
+            old = self.interface.currentText()
+            self.interface.blockSignals(True)
+            self.interface.clear()
+            self.interface.addItems(names)
+            self.interface.setCurrentText(old if old in names else names[0])
+            self.interface.blockSignals(False)
+            self.change_interface()
+        selected = [
+            r
+            for r in rows
+            if r[1] is not None
+            and (
+                not self.interface.currentIndex()
+                or r[0] == self.interface.currentText()
+            )
+        ]
+        if selected:
+            down, up = (sum(r[i] for r in selected) for i in (1, 2))
+            self.values["download"].setText(monitor.rate(down) + "/s")
+            self.values["upload"].setText(monitor.rate(up) + "/s")
+            self.samples.append((now, down, up))
+            self.chart.points = list(self.samples)
+            self.chart.update()
+
+
+    def build_audit(self, col):
+        t = self.t
+        self.check_btn = button(t["run"], lambda: self.check(True), "primary")
+        line(col, label(t["audit_note"], "muted"), None, self.check_btn)
+        self.checks = Table([t["check"], t["state"], t["details"]])
+        self.checks.setMinimumHeight(232)
+        self.checks.selectionModel().selectionChanged.connect(self.audit_detail)
+        col.addWidget(self.checks, 2)
+        col.addWidget(label(t["advice"], "section"))
+        self.notes = QPlainTextEdit()
+        self.notes.setReadOnly(True)
+        col.addWidget(self.notes, 2)
+
+
+    def check(self, full):
+        if "audit" in self.jobs:
+            return
+        self.check_btn.setEnabled(False)
+        self.check_btn.setText(self.t["working"])
+        self.submit(
+            "audit",
+            lambda: audit.collect(full),
+            lambda data: self.show_audit(data, full),
+        )
+
+
+    def show_audit(self, data, full):
+        t = self.t
+        changes = audit.transitions(self.history, data)
+        for key, action, message, notify in changes:
+            self.record(t[key], t[action] + " · " + message, notify, refresh=False)
+        if changes:
+            self.load_events()
+        if full:
+            self.audit_rows = audit.findings(data)
+            self.history.save("audit", platform.node(), self.audit_rows)
+            self.record(t["audit"], t["ok"] + " · " + platform.node())
+            if self.stack.currentIndex() == 4:
+                self.load_history()
+        else:
+            previous = {r["check"]: r for r in self.audit_rows}
+            self.audit_rows = [
+                r if r["check"] in data else previous.get(r["check"], r)
+                for r in audit.findings(data)
+            ]
+        index = (self.checks.selected() or [0])[0]
+        self.checks.fill(
+            (t[r["check"]], t[r["status"]], r["detail"].split("\n")[0])
+            for r in self.audit_rows
+        )
+        self.checks.selectRow(index)
+
+
+    def audit_detail(self):
+        selected = self.checks.selected()
+        if selected:
+            r = self.audit_rows[selected[0]]
+            self.notes.setPlainText(self.t["tip_" + r["check"]] + "\n\n" + r["detail"])
+
+
+    def build_scan(self, col):
+        t = self.t
+        panel, box = card()
+        inputs = QGridLayout()
+        self.fields = []
+        for i, (key, default) in enumerate(
+            zip(
+                ("host", "first_port", "last_port", "timeout", "workers"),
+                ("127.0.0.1", "1", "1024", "2", "20"),
+            )
+        ):
+            entry = QLineEdit(default)
+            entry.setAccessibleName(t[key])
+            entry.setMinimumWidth(75)
+            self.fields.append(entry)
+            inputs.addWidget(label(t[key], "muted"), 0, i)
+            inputs.addWidget(entry, 1, i)
+        inputs.setColumnStretch(0, 2)
+        box.addLayout(inputs)
+        self.scan_button = button(t["start"], self.toggle_scan, "primary")
+        self.open_btn = button(t["open_report"], self.open_json)
+        self.export_btn = button(t["export"], self.save_scan)
+        self.clear_btn = button(t["clear"], self.clear_scan)
+        self.export_btn.setEnabled(False)
+        line(
+            box, self.scan_button, None, self.open_btn, self.clear_btn, self.export_btn
+        )
+        col.addWidget(panel)
+        self.progress = QProgressBar()
+        self.progress.setFixedHeight(6)
+        self.progress.setTextVisible(False)
+        self.progress.setValue(0)
+        col.addWidget(self.progress)
+        self.summary = label(t["ready"], "muted")
+        self.summary.setWordWrap(True)
+        col.addWidget(self.summary)
+        self.result_table = Table(
+            [t[k] for k in ("host", "port", "state", "response_time", "details")]
+        )
+        col.addWidget(self.result_table, 1)
+
+
+    def toggle_scan(self):
+        if "scan" in self.jobs:
+            self.cancel.set()
+            self.scan_button.setEnabled(False)
+            self.summary.setText(self.t["cancelling"])
+            return
         try:
-            target, start, end, timeout, workers = parse_scan_options(
-                self.target_entry.get(),
-                self.first_port_entry.get(),
-                self.last_port_entry.get(),
-                self.timeout_entry.get(),
-                self.workers_entry.get(),
-                language=language,
+            values = parse_scan_options(
+                *(field.text() for field in self.fields),
+                language=self.settings.language,
             )
         except ValueError as exc:
-            messagebox.showerror(
-                self._t("invalid_settings"),
-                str(exc),
-                parent=self.root,
-            )
+            QMessageBox.warning(self, self.t["invalid_settings"], str(exc))
             return
-
-        if not messagebox.askyesno(
-            self._t("confirm_title"),
-            self._t("confirm", target=target),
-            parent=self.root,
+        target, start, end, timeout, workers = values
+        if (
+            QMessageBox.question(
+                self, self.t["confirm_title"], self.t["confirm"].format(target=target)
+            )
+            != QMessageBox.Yes
         ):
             return
-
-        self._clear_table()
-        self._reset_metrics()
-        self.scan_active = True
-        self.cancel_event = threading.Event()
-        self.total_attempts = 0
-        self.completed_attempts = 0
-        self.state_counts = Counter()
-        self.progress.set(0)
-
-        self.scan_button.configure(
-            state="normal",
-            text=self._t("cancel"),
-            command=self._cancel_scan,
-        )
-        self.clear_button.configure(state="disabled")
-        self._set_status("scanning", target=target)
-
-        thread = threading.Thread(
-            target=self._scan_in_background,
-            args=(
-                target,
-                start,
-                end,
-                timeout,
-                workers,
-                self.cancel_event,
-            ),
-            daemon=True,
-        )
-        thread.start()
+        self.clear_scan()
+        self.cancel = threading.Event()
+        self.scan_button.setText(self.t["cancel"])
+        self.summary.setText(self.t["scanning"].format(target=target))
+        for widget in (*self.fields, self.open_btn, self.clear_btn):
+            widget.setEnabled(False)
 
 
-    def _cancel_scan(self):
-        if self.cancel_event is None:
-            return
-
-        self.cancel_event.set()
-        self.scan_button.configure(state="disabled")
-        self._set_status("cancelling")
-
-
-    def _scan_in_background(
-        self,
-        target,
-        start,
-        end,
-        timeout,
-        workers,
-        cancel_event,
-    ):
-        try:
+        def run():
             addresses = resolve_addresses(target)
-            total = len(addresses) * (end - start + 1)
-            self.events.put(("total", total))
-
+            self.inbox.put(("total", None, len(addresses) * (end - start + 1)))
             for address in addresses:
-                if cancel_event.is_set():
+                if self.cancel.is_set():
                     break
-
                 scan_ports(
                     address,
                     start,
                     end,
                     timeout=timeout,
                     max_workers=workers,
-                    cancel_event=cancel_event,
-                    progress_callback=lambda result: self.events.put(
-                        ("result", result)
-                    ),
+                    cancel_event=self.cancel,
+                    progress_callback=lambda r: self.inbox.put(("row", None, r)),
                 )
-        except Exception as exc:
-            self.events.put(("error", f"{type(exc).__name__}: {exc}"))
-        else:
-            self.events.put(("done", cancel_event.is_set()))
+            return target
+
+        self.submit("scan", run, self.finish_scan)
 
 
+    def clear_scan(self):
+        self.scan_rows = []
+        self.total = 0
+        self.progress.setValue(0)
+        self.result_table.fill([])
+        self.summary.setText(self.t["ready"])
+        self.export_btn.setEnabled(False)
 
-    def _add_result(self, result):
-        text = TEXTS[self._locale()]
-        state = result.state.value
-        response_time = (
-            f"{result.response_time:.3f} s"
-            if result.response_time is not None
-            else "—"
-        )
-        details = result.service or result.error or ""
 
-        self.results.insert(
-            "",
-            "end",
-            values=(
-                result.host,
-                result.port,
-                text[f"state_{state}"],
-                response_time,
-                details,
-            ),
-            tags=(state,),
-        )
-
-        self.completed_attempts += 1
-        self.state_counts[state] += 1
-        self.metric_values["scanned"].configure(
-            text=str(self.completed_attempts)
-        )
-
-        for item_state in ("open", "closed", "filtered", "error"):
-            self.metric_values[item_state].configure(
-                text=str(self.state_counts.get(item_state, 0))
+    def render_scan(self):
+        t = self.t
+        counts = Counter(item.state.value for item in self.scan_rows)
+        self.result_table.fill(
+            (
+                x.host,
+                x.port,
+                t["state_" + x.state.value],
+                f"{x.response_time:.3f} s" if x.response_time is not None else "",
+                x.service or x.error or "",
             )
-
-        if self.total_attempts:
-            self.progress.set(
-                self.completed_attempts / self.total_attempts
-            )
-
-
-    def _restore_scan_controls(self):
-        self.scan_active = False
-        self.cancel_event = None
-        self.scan_button.configure(
-            state="normal",
-            text=self._t("start"),
-            command=self._start_scan,
+            for x in self.scan_rows
         )
-        self.clear_button.configure(state="normal")
-
-
-    def _finish_scan(self, cancelled):
-        self._restore_scan_controls()
-
-        if cancelled:
-            self._set_status(
-                "cancelled",
-                completed=self.completed_attempts,
-                total=self.total_attempts,
+        self.summary.setText(
+            "   ·   ".join(
+                [f"{t['scanned']} {len(self.scan_rows)}/{self.total}"]
+                + [
+                    f"{t[key]} {counts[key]}"
+                    for key in ("open", "closed", "filtered", "error")
+                ]
             )
+        )
+        self.progress.setValue(
+            int(100 * len(self.scan_rows) / self.total) if self.total else 0
+        )
+
+
+    def finish_scan(self, target):
+        self.render_scan()
+        if self.cancel.is_set():
+            msg = self.t["cancelled"].format(
+                completed=len(self.scan_rows), total=self.total
+            )
+            self.summary.setText(msg)
+            target += " · " + msg
+        self.history.save(
+            "scan", target, [reports.scan_record(x) for x in self.scan_rows]
+        )
+        self.record(self.t["scan"], target)
+        if self.stack.currentIndex() == 4:
+            self.load_history()
+
+
+    def open_json(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, self.t["open_report"], "", "JSON (*.json)"
+        )
+        if not path:
             return
 
-        self.progress.set(1)
-        self._set_status(
-            "finished",
-            total=self.completed_attempts,
-            open=self.state_counts.get("open", 0),
-            closed=self.state_counts.get("closed", 0),
-            filtered=self.state_counts.get("filtered", 0),
-            error=self.state_counts.get("error", 0),
+
+        def loaded(rows):
+            self.scan_rows = rows
+            self.total = len(rows)
+            self.render_scan()
+            self.history.save(
+                "scan", Path(path).name, [reports.scan_record(x) for x in rows]
+            )
+            self.record(self.t["open_report"], Path(path).name)
+
+        for widget in (
+            self.open_btn,
+            self.scan_button,
+            self.export_btn,
+            self.clear_btn,
+        ):
+            widget.setEnabled(False)
+        self.submit("import", lambda: reports.load_results(path), loaded)
+
+
+    def save_scan(self):
+        self.export("scan", [reports.scan_record(x) for x in self.scan_rows])
+
+
+    def build_history(self, col):
+        t = self.t
+        line(
+            col,
+            button(t["view"], self.view_saved),
+            button(t["compare"], self.compare_saved),
+            None,
+            button(t["export"], self.export_saved, "primary"),
         )
+        col.addWidget(label(t["choose"], "muted"))
+        self.records = Table([t["when"], t["type"], t["report_title"]], True)
+        self.records.doubleClicked.connect(lambda *_: self.view_saved())
+        col.addWidget(self.records)
+        self.saved = []
 
 
-    def _poll_events(self):
-        processed = 0
+    def load_history(self):
+        self.saved = self.history.list()
+        self.records.fill(
+            (timestamp(ts), self.t[kind], name) for _, ts, kind, name in self.saved
+        )
+        if self.saved:
+            self.records.selectRow(0)
 
-        while processed < 300:
-            try:
-                event, payload = self.events.get_nowait()
-            except queue.Empty:
-                break
 
-            if event == "total":
-                self.total_attempts = payload
-            elif event == "result":
-                self._add_result(payload)
-            elif event == "done":
-                self._finish_scan(cancelled=payload)
-            elif event == "error":
-                self._restore_scan_controls()
-                self._set_status("scan_failed")
-                messagebox.showerror(
-                    self._t("scan_failed"),
-                    str(payload),
-                    parent=self.root,
+    def report_dialog(self, title, headers, rows):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.resize(870, 530)
+        v = QVBoxLayout(dialog)
+        table = Table(headers)
+        table.fill(rows)
+        v.addWidget(table)
+        details = QPlainTextEdit()
+        details.setReadOnly(True)
+        details.setMaximumHeight(160)
+
+
+        def selected():
+            if table.selected():
+                values = rows[table.selected()[0]]
+                details.setPlainText(
+                    "\n".join(f"{h}   {value}" for h, value in zip(headers, values))
                 )
 
-            processed += 1
-
-        delay = 1 if processed == 300 else 100
-        self.root.after(delay, self._poll_events)
-
-
-    def _clear_table(self):
-        self.results.delete(*self.results.get_children())
+        table.selectionModel().selectionChanged.connect(selected)
+        v.addWidget(details)
+        if rows:
+            table.selectRow(0)
+        dialog.exec()
 
 
-    def _reset_metrics(self):
-        for value in self.metric_values.values():
-            value.configure(text="0")
+    def selected_report(self):
+        indexes = self.records.selected()
+        if len(indexes) != 1:
+            self.status.setText(
+                self.t["empty"] if not self.saved else self.t["view"] + " · 1"
+            )
+            return None
+        return self.history.get(self.saved[indexes[0]][0])
 
 
-    def _clear_results(self):
-        self._clear_table()
-        self._reset_metrics()
-        self._set_status("ready")
+    def view_saved(self):
+        item = self.selected_report()
+        if item:
+            kind, rows = item
+            keys = reports.FIELDS if kind == "scan" else ("check", "status", "detail")
+            display = [
+                [
+                    self.t.get(r[k], r[k])
+                    if k in ("check", "status")
+                    else r[k]
+                    if r[k] is not None
+                    else ""
+                    for k in keys
+                ]
+                for r in rows
+            ]
+            self.report_dialog(self.t[kind], keys, display)
+
+
+    def compare_saved(self):
+        ids = sorted(self.saved[index][0] for index in self.records.selected())
+        if len(ids) != 2:
+            self.status.setText(self.t["choose"])
+            return
+        first, second = [self.history.get(key) for key in ids]
+        if first[0] != second[0]:
+            self.status.setText(self.t["choose"])
+            return
+        changes = compare(first[0], first[1], second[1])
+        if changes:
+            self.report_dialog(
+                self.t["compare"],
+                [self.t[k] for k in ("check", "before", "after")],
+                changes,
+            )
+        else:
+            self.status.setText(self.t["same"])
+
+
+    def export_saved(self):
+        item = self.selected_report()
+        if item:
+            self.export(*item)
+
+
+    def export(self, kind, rows):
+        formats = ";;".join(f"{fmt.upper()} (*.{fmt})" for fmt in reports.FORMATS)
+        path, choice = QFileDialog.getSaveFileName(
+            self, self.t["export"], "netguard-" + kind, formats
+        )
+        if not path:
+            return
+        fmt = Path(path).suffix.lower().lstrip(".")
+        if fmt not in reports.FORMATS:
+            fmt = choice.split()[0].lower()
+            path += "." + fmt
+            if (
+                Path(path).exists()
+                and QMessageBox.question(self, self.t["export"], path + " ?")
+                != QMessageBox.Yes
+            ):
+                return
+        if kind == "scan":
+            reports.export_results(path, fmt, [reports.parse_row(row) for row in rows])
+        else:
+            reports.export_table(
+                path, fmt, "Local security audit", ("check", "status", "detail"), rows
+            )
+        self.status.setText(self.t["saved"].format(name=Path(path).name))
+
+
+    def build_events(self, col):
+        self.events = Table([self.t[k] for k in ("when", "type", "message")])
+        col.addWidget(self.events)
+        self.load_events()
+
+
+    def load_events(self):
+        rows = [(timestamp(ts), key, msg) for ts, key, msg in self.history.events()]
+        self.events.fill(rows)
+        self.recent.fill(rows[:5])
+
+    def record(self, category, message, notify=False, refresh=True):
+        self.history.event(category, message)
+        if refresh:
+            self.load_events()
+        if notify and self.settings.notifications and self.tray.isVisible():
+            self.tray.showMessage(
+                "NetGuard · " + category, message, QSystemTrayIcon.Information, 8000
+            )
+
+    def build_prefs(self, col):
+        t = self.t
+        panel, v = card()
+        form = QFormLayout()
+        form.setSpacing(16)
+        self.theme = QComboBox()
+        self.theme.addItems([t["dark"], t["light"]])
+        self.theme.setCurrentIndex(int(self.settings.theme == "light"))
+        self.lang = QComboBox()
+        self.lang.addItems(list(LANGUAGES))
+        self.lang.setCurrentIndex(
+            list(LANGUAGES.values()).index(self.settings.language)
+        )
+        self.interval = QSpinBox()
+        self.interval.setRange(1, 30)
+        self.interval.setValue(self.settings.interval)
+        self.days = QSpinBox()
+        self.days.setRange(1, 3650)
+        self.days.setValue(self.settings.retention)
+        self.notify = QCheckBox()
+        self.notify.setChecked(self.settings.notifications)
+        for key, widget in (
+            ("theme", self.theme),
+            ("language", self.lang),
+            ("interval", self.interval),
+            ("retention", self.days),
+            ("notify", self.notify),
+        ):
+            form.addRow(label(t[key]), widget)
+        v.addLayout(form)
+        v.addSpacing(10)
+        line(
+            v,
+            label(t["restart"], "muted"),
+            None,
+            button(t["apply"], self.save_settings, "primary"),
+        )
+        col.addWidget(panel)
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            col.addWidget(label(t["notray"], "muted"))
+        path = label(str(self.folder), "muted")
+        path.setWordWrap(True)
+        path.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        col.addWidget(path)
+        col.addStretch()
+
+    def save_settings(self):
+        settings = Settings(
+            ("dark", "light")[self.theme.currentIndex()],
+            LANGUAGES[self.lang.currentText()],
+            self.interval.value(),
+            self.days.value(),
+            self.notify.isChecked(),
+        )
+        settings.save(self.folder / "settings.toml")
+        self.settings = settings
+        self.apply_theme()
+        self.refresh.setInterval(settings.interval * 1000)
+        self.prune()
+        self.status.setText(self.t["ok"])
+
+    def prune(self):
+        self.history.prune(self.settings.retention)
+        self.load_history()
+        self.load_events()
+
+    def submit(self, name, fn, callback):
+        if name in self.jobs:
+            return
+        self.jobs.add(name)
+
+        def worker():
+            try:
+                result = fn()
+            except Exception as exc:
+                log.exception("Worker failed: %s", name)
+                self.inbox.put((name, None, exc))
+            else:
+                self.inbox.put((name, callback, result))
+
+        threading.Thread(target=worker, daemon=True, name=name).start()
+
+
+    def pump(self):
+        changed = False
+        for _ in range(500):
+            try:
+                key, callback, value = self.inbox.get_nowait()
+            except queue.Empty:
+                break
+            if key == "row":
+                self.scan_rows.append(value)
+                changed = True
+                continue
+            if key == "total":
+                self.total = value
+                continue
+            self.jobs.discard(key)
+            if key == "audit":
+                self.check_btn.setText(self.t["run"])
+                self.check_btn.setEnabled(True)
+            if key == "scan":
+                changed = False
+            try:
+                if callback is None:
+                    self.status.setText(f"{key} · {value}")
+                    if key == "scan":
+                        self.render_scan()
+                        self.summary.setText(self.t["scan_failed"])
+                    self.record(self.t["error"], f"{key} · {type(value).__name__}")
+                else:
+                    callback(value)
+            finally:
+                if key in ("scan", "import"):
+                    self.scan_button.setText(self.t["start"])
+                    for widget in (
+                        *self.fields,
+                        self.scan_button,
+                        self.open_btn,
+                        self.clear_btn,
+                    ):
+                        widget.setEnabled(True)
+                    self.export_btn.setEnabled(bool(self.scan_rows))
+        if changed:
+            self.render_scan()
+
+    def closeEvent(self, event):
+        self.cancel.set()
+        for timer in (self.tick, self.refresh, self.cleanup, self.security):
+            timer.stop()
+        self.tray.hide()
+        self.history.close()
+        super().closeEvent(event)
 
 
 def main():
-    ctk.set_appearance_mode("light")
-    ctk.set_default_color_theme("blue")
+    folder = data_dir()
+    app = QApplication(sys.argv)
+    app.setApplicationName("NetGuard")
+    app.setStyle("Fusion")
+    app.setFont(QFont("Segoe UI" if sys.platform == "win32" else "DejaVu Sans", 10))
 
-    root = ctk.CTk()
-    NetGuardWindow(root)
-    root.mainloop()
+    def fail(kind, error, trace):
+        log.error("Application error", exc_info=(kind, error, trace))
+        message = QMessageBox()
+        message.setTextFormat(Qt.PlainText)
+        message.setWindowTitle("NetGuard")
+        message.setText(f"{kind.__name__}: {error}")
+        message.exec()
+
+    sys.excepthook = fail
+    setup_logs(folder)
+    window = NetGuardWindow(folder)
+    window.show()
+    log.info("Started %s", __version__)
+    return app.exec()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

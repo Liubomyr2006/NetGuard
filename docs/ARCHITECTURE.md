@@ -1,19 +1,18 @@
-# NetGuard Architecture
+# NetGuard architecture
 
-NetGuard is an educational TCP port scanner with a CLI and desktop GUI. It requires Python 3.10 or newer. The GUI uses `customtkinter`.
+## Desktop
 
-## Modules
+The PySide6 main window owns the UI, timers, tray and SQLite connection. Each system sampler runs in a worker that posts results through a queue. The main thread drains the queue and updates Qt models. Each job type allows one outstanding operation. Full audits include the local update cache and TCP listeners. Periodic checks read the smaller state used for change detection.
 
-- `netguard.models.scan_result` defines the shared scan-result model and scan states.
-- `netguard.scanner.host_resolver` resolves a hostname to unique IP addresses.
-- `netguard.scanner.port_scanner` validates scan options, checks TCP ports concurrently, and reports results. SSH banner identification is attempted only on TCP port 22.
-- `netguard.cli` provides the command-line interface.
-- `netguard.gui` provides the desktop interface, progress reporting, and cancellation.
+- `monitor.py` reads psutil byte counters and socket tables. Transfer rates use elapsed monotonic time and clamp counter resets to zero.
+- `audit.py` normalizes provider results and compares known observations. Windows uses fixed PowerShell scripts with timeouts. Linux providers use local tools and desktop entries. Unavailable observations do not replace the previous baseline.
+- `storage.py` validates TOML preferences, rotates logs and manages SQLite reports, events and baselines.
+- `widgets.py` draws the native chart and icons and implements the table model. Text comes from `i18n.py` and `options.py`.
+- `reports.py` writes temporary files alongside the destination and replaces it on success. PDF uses Qt on the application thread.
+- `scanner/` retains the 1.5 engine. Both interfaces use the same result model.
 
-## Scan flow
+## Verification
 
-The CLI and GUI resolve the target to IP addresses, then scan the selected inclusive port range on each address. The scanner returns results with a state, response time, and optional service or error details. The GUI displays results as they arrive and stops scheduling new checks after cancellation; active connections may finish or time out.
+Run the unit tests from the project directory. GUI tests use offscreen Qt with temporary data directories and fixture observations. The packaging check starts the frozen executable with `--smoke-test` and opens all pages without running a scan. The Windows build uses PyInstaller directory mode and Inno Setup. CI also queries Windows providers, installs the resulting package in the runner’s temporary directory, launches the installed executable and verifies removal before uploading the artifacts.
 
-## Tests
-
-Tests in `tests/` cover input validation, DNS resolution, scanner results, SSH identification, and progress and cancellation behavior.
+For a native release check, inspect the Windows profile and antivirus values against the system UI, confirm the update cache is readable, verify tray behavior, install the package in a clean user account and exercise uninstall. Use the same user permissions for comparisons.
