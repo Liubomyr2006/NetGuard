@@ -1,0 +1,34 @@
+[
+  {
+    "host": "192.0.2.10",
+    "port": 22,
+    "state": "open",
+    "response_time": 0.012,
+    "error": null,
+    "service": "SSH"
+  },
+  {
+    "host": "192.0.2.10",
+    "port": 23,
+    "state": "closed",
+    "response_time": 0.008,
+    "error": null,
+    "service": null
+  },
+  {
+    "host": "2001:db8::10",
+    "port": 22,
+    "state": "filtered",
+    "response_time": 1.0,
+    "error": "Connection timed out",
+    "service": null
+  },
+  {
+    "host": "2001:db8::10",
+    "port": 23,
+    "state": "error",
+    "response_time": null,
+    "error": "Network unreachable",
+    "service": null
+  }
+]

@@ -1,15 +1,16 @@
 import math
 import queue
 import threading
-import tkinter as tk
 from collections import Counter
-from tkinter import messagebox, ttk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 
+from . import __version__
+from .reports import FORMATS, export_results, load_results
 from .scanner.host_resolver import resolve_addresses
 from .scanner.port_scanner import scan_ports
-
 
 LANGUAGES = {
     "Українська": "uk",
@@ -20,8 +21,16 @@ LANGUAGES = {
 
 TEXTS = {
     "uk": {
+        "open_report": "Відкрити JSON",
+        "save_report": "Зберегти",
+        "loading": "Відкриваю звіт…",
+        "saving": "Зберігаю звіт…",
+        "loaded": "Завантажено {total} записів із файлу {name}",
+        "saved": "Звіт збережено у файлі {name}",
+        "load_failed": "Не вдалося відкрити звіт",
+        "save_failed": "Не вдалося зберегти звіт",
         "title": "NetGuard",
-        "subtitle": "TCP-СКАНЕР ПОРТІВ · ВЕРСІЯ 1.1",
+        "subtitle": f"TCP-СКАНЕР ПОРТІВ · ВЕРСІЯ {__version__}",
         "language": "Мова",
         "target": "Ціль",
         "host": "Хост",
@@ -67,8 +76,16 @@ TEXTS = {
         "state_error": "ПОМИЛКА",
     },
     "en": {
+        "open_report": "Open JSON",
+        "save_report": "Save",
+        "loading": "Opening report…",
+        "saving": "Saving report…",
+        "loaded": "Loaded {total} records from {name}",
+        "saved": "Saved report to {name}",
+        "load_failed": "Could not open report",
+        "save_failed": "Could not save report",
         "title": "NetGuard",
-        "subtitle": "TCP PORT SCANNER · VERSION 1.1",
+        "subtitle": f"TCP PORT SCANNER · VERSION {__version__}",
         "language": "Language",
         "target": "Target",
         "host": "Host",
@@ -114,8 +131,16 @@ TEXTS = {
         "state_error": "ERROR",
     },
     "de": {
+        "open_report": "JSON öffnen",
+        "save_report": "Speichern",
+        "loading": "Bericht wird geöffnet…",
+        "saving": "Bericht wird gespeichert…",
+        "loaded": "{total} Einträge aus {name} geladen",
+        "saved": "Bericht in {name} gespeichert",
+        "load_failed": "Fehler beim Öffnen",
+        "save_failed": "Fehler beim Speichern",
         "title": "NetGuard",
-        "subtitle": "TCP-PORTSCANNER · VERSION 1.1",
+        "subtitle": f"TCP-PORTSCANNER · VERSION {__version__}",
         "language": "Sprache",
         "target": "Ziel",
         "host": "Host",
@@ -161,8 +186,16 @@ TEXTS = {
         "state_error": "FEHLER",
     },
     "ru": {
+        "open_report": "Открыть JSON",
+        "save_report": "Сохранить",
+        "loading": "Открываю отчёт…",
+        "saving": "Сохраняю отчёт…",
+        "loaded": "Загружено {total} записей из файла {name}",
+        "saved": "Отчёт сохранён в файле {name}",
+        "load_failed": "Не удалось открыть отчёт",
+        "save_failed": "Не удалось сохранить отчёт",
         "title": "NetGuard",
-        "subtitle": "TCP-СКАНЕР ПОРТОВ · ВЕРСИЯ 1.1",
+        "subtitle": f"TCP-СКАНЕР ПОРТОВ · ВЕРСИЯ {__version__}",
         "language": "Язык",
         "target": "Цель",
         "host": "Хост",
@@ -254,13 +287,13 @@ class NetGuardWindow:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("NetGuard 1.1")
+        self.root.title(f"NetGuard {__version__}")
         self.root.geometry("1100x760")
         self.root.minsize(850, 620)
 
         self.events = queue.Queue()
-        self.pending_results = []
-        self.render_index = 0
+        self.report_rows = []
+        self.report_busy = False
         self.status_key = "ready"
         self.status_args = {}
 
@@ -592,6 +625,25 @@ class NetGuardWindow:
             pady=(12, 8),
         )
 
+        actions = ctk.CTkFrame(card, fg_color="transparent")
+        actions.grid(row=0, column=0, sticky="e", padx=12, pady=8)
+        self.open_button = ctk.CTkButton(
+            actions, width=120, text="", command=self._open_report,
+            fg_color="#edf2fb", text_color="#204690", hover_color="#dae6fc",
+        )
+        self.open_button.grid(row=0, column=0, padx=(0, 14))
+        self.format_picker = ctk.CTkComboBox(
+            actions, values=[name.upper() for name in FORMATS],
+            width=90, state="readonly",
+        )
+        self.format_picker.set("JSON")
+        self.format_picker.grid(row=0, column=1, padx=(0, 6))
+        self.save_button = ctk.CTkButton(
+            actions, width=105, text="", command=self._save_report,
+            state="disabled", fg_color="#2563eb", hover_color="#1d4ed8",
+        )
+        self.save_button.grid(row=0, column=2)
+
         table_frame = ctk.CTkFrame(card, fg_color="#ffffff", corner_radius=8)
         table_frame.grid(
             row=1,
@@ -667,11 +719,13 @@ class NetGuardWindow:
 
     def _on_language_change(self, _choice=None):
         self._apply_language()
+        for row, result in zip(self.results.get_children(), self.report_rows):
+            self.results.set(row, "state", self._t(f"state_{result.state.value}"))
 
 
     def _apply_language(self):
         text = TEXTS[self._locale()]
-        self.root.title(f"{text['title']} 1.1")
+        self.root.title(f"{text['title']} {__version__}")
 
         self.title_label.configure(text=text["title"])
         self.subtitle_label.configure(text=text["subtitle"])
@@ -685,6 +739,8 @@ class NetGuardWindow:
             self.scan_button.configure(text=text["start"], command=self._start_scan)
         self.clear_button.configure(text=text["clear"])
         self.results_label.configure(text=text["results"])
+        self.open_button.configure(text=text["open_report"])
+        self.save_button.configure(text=text["save_report"])
 
         for key, label in self.field_labels.items():
             label.configure(text=text[key])
@@ -728,21 +784,16 @@ class NetGuardWindow:
         ):
             return
 
-        self._clear_table()
-        self._reset_metrics()
+        self._clear_results()
         self.scan_active = True
         self.cancel_event = threading.Event()
-        self.total_attempts = 0
-        self.completed_attempts = 0
-        self.state_counts = Counter()
-        self.progress.set(0)
+        self._update_report_controls()
 
         self.scan_button.configure(
             state="normal",
             text=self._t("cancel"),
             command=self._cancel_scan,
         )
-        self.clear_button.configure(state="disabled")
         self._set_status("scanning", target=target)
 
         thread = threading.Thread(
@@ -805,7 +856,7 @@ class NetGuardWindow:
 
 
 
-    def _add_result(self, result):
+    def _insert_row(self, result):
         text = TEXTS[self._locale()]
         state = result.state.value
         response_time = (
@@ -828,8 +879,15 @@ class NetGuardWindow:
             tags=(state,),
         )
 
+        self.report_rows.append(result)
         self.completed_attempts += 1
         self.state_counts[state] += 1
+
+    def _add_result(self, result):
+        self._insert_row(result)
+        self._update_metrics()
+
+    def _update_metrics(self):
         self.metric_values["scanned"].configure(
             text=str(self.completed_attempts)
         )
@@ -853,7 +911,7 @@ class NetGuardWindow:
             text=self._t("start"),
             command=self._start_scan,
         )
-        self.clear_button.configure(state="normal")
+        self._update_report_controls()
 
 
     def _finish_scan(self, cancelled):
@@ -887,7 +945,18 @@ class NetGuardWindow:
             except queue.Empty:
                 break
 
-            if event == "total":
+            if event == "loaded":
+                name, rows = payload
+                self._clear_results()
+                self.total_attempts = len(rows)
+                self._set_status("loading")
+                self._render_report(name, rows)
+            elif event == "saved":
+                self._finish_report("saved", name=payload)
+            elif event in ("load_failed", "save_failed"):
+                self._finish_report(event)
+                messagebox.showerror(self._t(event), str(payload), parent=self.root)
+            elif event == "total":
                 self.total_attempts = payload
             elif event == "result":
                 self._add_result(payload)
@@ -908,18 +977,76 @@ class NetGuardWindow:
         self.root.after(delay, self._poll_events)
 
 
-    def _clear_table(self):
-        self.results.delete(*self.results.get_children())
+    def _update_report_controls(self):
+        busy = self.scan_active or self.report_busy
+        state = "disabled" if busy else "normal"
+        self.open_button.configure(state=state)
+        self.clear_button.configure(state=state)
+        self.save_button.configure(state=state if self.report_rows else "disabled")
+        self.format_picker.configure(state="disabled" if busy else "readonly")
+        if not self.scan_active:
+            self.scan_button.configure(state=state)
 
+    def _open_report(self):
+        path = filedialog.askopenfilename(
+            parent=self.root, title=self._t("open_report"), filetypes=[("JSON", "*.json")]
+        )
+        if path:
+            self._start_report_job(Path(path))
 
-    def _reset_metrics(self):
-        for value in self.metric_values.values():
-            value.configure(text="0")
+    def _save_report(self):
+        if not self.report_rows:
+            return
+        fmt = self.format_picker.get().lower()
+        path = filedialog.asksaveasfilename(
+            parent=self.root, title=self._t("save_report"),
+            defaultextension=f".{fmt}", initialfile=f"netguard.{fmt}",
+            filetypes=[(fmt.upper(), f"*.{fmt}")],
+        )
+        if path:
+            self._start_report_job(Path(path), fmt)
 
+    def _start_report_job(self, path, fmt=None):
+        self.report_busy = True
+        self._update_report_controls()
+        self._set_status("saving" if fmt else "loading")
+
+        def run():
+            try:
+                if fmt:
+                    export_results(path, fmt, self.report_rows)
+                    self.events.put(("saved", path.name))
+                else:
+                    self.events.put(("loaded", (path.name, load_results(path))))
+            except (OSError, ValueError, OverflowError) as exc:
+                self.events.put(("save_failed" if fmt else "load_failed", exc))
+
+        threading.Thread(target=run, daemon=False).start()
+
+    def _render_report(self, name, rows):
+        start = self.completed_attempts
+        for result in rows[start:start + 200]:
+            self._insert_row(result)
+        self._update_metrics()
+        if self.completed_attempts < len(rows):
+            self.root.after(1, self._render_report, name, rows)
+        else:
+            self._finish_report("loaded", name=name, total=len(rows))
+
+    def _finish_report(self, status, **values):
+        self.report_busy = False
+        self._update_report_controls()
+        self._set_status(status, **values)
 
     def _clear_results(self):
-        self._clear_table()
-        self._reset_metrics()
+        self.results.delete(*self.results.get_children())
+        self.report_rows.clear()
+        self.total_attempts = 0
+        self.completed_attempts = 0
+        self.state_counts.clear()
+        self.progress.set(0)
+        self._update_metrics()
+        self._update_report_controls()
         self._set_status("ready")
 
 

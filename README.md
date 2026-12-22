@@ -1,19 +1,23 @@
-# NetGuard 1.1
+# NetGuard 1.5.0
 
 **An educational TCP port scanner with a command-line interface and a desktop GUI.**
 
 NetGuard helps explore TCP connections, DNS resolution, concurrent scanning, and modular Python architecture. Use it only on systems you own or have explicit permission to test.
 
+## Try the report viewer
+
+Run the desktop app and choose **Open JSON**. Select [docs/sample-report.json](docs/sample-report.json) to view four fictional results offline. Choose **HTML** and click **Save** for a printable report, or choose **CSV** for a spreadsheet. JSON keeps the original values and can be reopened in NetGuard.
+
 ## Features
 
-- **TCP port scanning** — scan an inclusive port range on a host.
-- **DNS resolution** — resolve a hostname once per scan and check each unique IPv4 and IPv6 address returned.
-- **Concurrent scanning** — configure the number of workers in the GUI.
-- **Scan results** — distinguish open, closed, filtered, and error states; show the resolved host and response time for each result.
-- **SSH identification** — SSH banner identification is attempted on TCP port 22; SSH on other ports is reported as open without service identification.
-- **Desktop GUI** — configure the target, port range, timeout, and workers; view live progress and results; cancel a scan while retaining completed results.
-- **CLI** — run scans from a terminal.
-- **Automated tests** — validate scanner, DNS resolver, CLI, GUI input parsing, and cancellation/progress behavior.
+- **TCP port scanning**. Scan an inclusive port range on a host.
+- **DNS resolution**. Resolve a hostname once per scan and check each unique IPv4 and IPv6 address returned.
+- **Concurrent scanning**. Configure the number of workers in the GUI.
+- **Scan results**. Distinguish open, closed, filtered, and error states and show the resolved host and response time for each result.
+- **SSH identification**. SSH banner identification is attempted on TCP port 22. SSH on other ports is reported as open without service identification.
+- **Desktop GUI**. Configure the target, port range, timeout, and workers. View live progress and results. Cancel a scan while retaining completed results.
+- **CLI**. Run scans from a terminal.
+- **Automated tests**. Validate scanner, DNS resolver, CLI, GUI input parsing, and cancellation/progress behavior.
 
 ## Requirements
 
@@ -23,7 +27,7 @@ NetGuard helps explore TCP connections, DNS resolution, concurrent scanning, and
 The scanner and CLI use the Python standard library. On Windows, install the GUI dependency with:
 
 ```powershell
-py -m pip install customtkinter
+py -m pip install -r requirements.txt
 ```
 
 ## Run NetGuard
@@ -41,7 +45,7 @@ Enter one IP address or hostname, choose an inclusive port range, timeout, and w
 ### Command line
 
 ```powershell
-py -m netguard example.com --ports 1-1024 --timeout 2
+py -m netguard 127.0.0.1 --ports 1-1024 --timeout 2
 ```
 
 Use `--ports` to set the inclusive range and `--timeout` to set the connection timeout in seconds. Run `py -m netguard --help` for CLI options.
@@ -49,9 +53,12 @@ Use `--ports` to set the inclusive range and `--timeout` to set the connection t
 Export the complete scan result set with `--output`:
 
 ```powershell
-py -m netguard example.com --ports 1-1024 --output scan-results.json
-py -m netguard example.com --ports 1-1024 --output scan-results.csv --format csv
+py -m netguard 127.0.0.1 --ports 1-1024 --output scan-results.json
+py -m netguard 127.0.0.1 --ports 1-1024 --output scan-results.csv
+py -m netguard 127.0.0.1 --ports 1-1024 --output scan-results.html
 ```
+
+The CLI uses the file extension unless you specify `--format`. Unrecognized extensions default to JSON. Check your installation with `py -m netguard --version`.
 
 ## Run Tests
 
@@ -67,54 +74,11 @@ Check for whitespace errors in the current Git changes:
 git diff --check
 ```
 
-## Project Structure
+## Documentation
 
-```text
-NetGuard/
-├── docs/
-│   ├── ARCHITECTURE.md
-│   └── USER_GUIDE.md
-├── netguard/
-│   ├── models/
-│   │   ├── __init__.py
-│   │   └── scan_result.py
-│   ├── scanner/
-│   │   ├── host_resolver.py
-│   │   └── port_scanner.py
-│   ├── __main__.py
-│   ├── cli.py
-│   └── gui.py
-├── tests/
-│   ├── test_cli.py
-│   ├── test_gui.py
-│   └── test_port_scanner.py
-├── .gitignore
-├── build_windows.ps1
-├── README.md
-├── requirements-build.txt
-├── requirements.txt
-└── run_gui.py
-```
+See the [user guide](docs/USER_GUIDE.md) for report formats and the [architecture notes](docs/ARCHITECTURE.md) for module responsibilities.
 
-## Architecture
-
-- **Models** — `ScanResult` stores the outcome of a port check; `ScanState` represents its state.
-- **Host resolver** — resolves a hostname to unique IP addresses for the CLI and GUI.
-- **Scanner** — validates scan options, checks TCP ports concurrently, and reports results and progress.
-- **CLI and GUI** — provide terminal and desktop interfaces to the scanner.
-- **Tests** — cover input validation, DNS resolution, scanner outcomes, SSH banner detection, and scan progress/cancellation.
-
-For more details, see the [Architecture](docs/ARCHITECTURE.md) and the [User Guide](docs/USER_GUIDE.md).
-
-## Security and Ethical Use
-
-NetGuard is intended for education and authorized security testing. Only scan systems and networks that you own or have explicit permission to test. Unauthorized scanning may violate laws or organizational policies.
-
-## Project Status
-
-**Version 1.1 - Active Development**
-
-SSH banner identification is attempted on TCP port 22; SSH on other ports is reported as open without service identification.
+Use NetGuard only on systems you own or have permission to test. Reports may contain private addresses and service information. Review the file before sharing it.
 
 ## Author
 
