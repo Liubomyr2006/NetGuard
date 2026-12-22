@@ -13,6 +13,6 @@ The PySide6 main window owns the UI, timers, tray and SQLite connection. Each sy
 
 ## Verification
 
-Run the unit tests from the project directory. GUI tests use offscreen Qt with temporary data directories and fixture observations. The packaging check starts the frozen executable with `--smoke-test` and opens all pages without running a scan. The Windows build uses PyInstaller directory mode and Inno Setup.
+Run the unit tests from the project directory. GUI tests use offscreen Qt with temporary data directories and fixture observations. The packaging check starts the frozen executable with `--smoke-test` and opens all pages without running a scan. The Windows build uses PyInstaller directory mode and Inno Setup. CI also queries Windows providers, installs the resulting package in the runner’s temporary directory, launches the installed executable and verifies removal before uploading the artifacts.
 
 For a native release check, inspect the Windows profile and antivirus values against the system UI, confirm the update cache is readable, verify tray behavior, install the package in a clean user account and exercise uninstall. Use the same user permissions for comparisons.
