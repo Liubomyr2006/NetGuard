@@ -1,4 +1,4 @@
-# NetGuard 1.1 User Guide
+# NetGuard 1.5.0 User Guide
 
 NetGuard is an educational TCP port scanner with a desktop GUI and a command-line interface. Use it only on systems you own or have explicit permission to test.
 
@@ -9,7 +9,7 @@ NetGuard requires Python 3.10 or newer. The scanner and CLI use the Python stand
 On Windows, install the GUI dependency from the project directory:
 
 ```powershell
-py -m pip install customtkinter
+py -m pip install -r requirements.txt
 ```
 
 ## Desktop GUI
@@ -40,16 +40,30 @@ The **Host** column shows the IP address associated with each result.
 
 SSH banner identification is attempted only on TCP port 22. SSH services running on other ports are reported as open, but are not identified as SSH.
 
-- **Open** — a TCP connection was established.
-- **Closed** — the connection was refused.
-- **Filtered** — the connection timed out.
-- **Error** — another connection or scanning error occurred.
+- **Open**. A TCP connection was established.
+- **Closed**. The connection was refused.
+- **Filtered**. The connection timed out.
+- **Error**. Another connection or scanning error occurred.
 
 The summary cards show how many checks have completed and how many results fall into each state. The progress bar updates as results arrive.
 
 ### Cancelling a scan
 
 Select **Cancel** to stop scheduling further checks. Connections already in progress may take up to the configured timeout to finish. Results received before cancellation are kept in the table.
+
+### Saving and reopening reports
+
+Once a scan finishes or stops, choose a format above the table and select **Save**. Cancelled runs include only the rows already received. The files contain results only, so they cannot show how many checks were originally planned.
+
+| Format | Use | Reopen in NetGuard |
+| --- | --- | --- |
+| JSON | Keep all six fields and their original values | Yes |
+| CSV | Import into a spreadsheet as UTF-8 | No |
+| HTML | Open in a browser and print or save as PDF | No |
+
+Select **Open JSON** to read an existing report, including JSON saved by version 1.1. Try `docs/sample-report.json` for a fictional example. Opening a report makes no connections and leaves scan settings unchanged. A valid file replaces the table, so save any results you want to keep first. An invalid file leaves the previous table intact.
+
+HTML reports show the export time in UTC and count each recorded row. CSV prefixes text beginning with a formula character with an apostrophe. Use JSON for lossless storage.
 
 ## Command-Line Interface
 
@@ -69,48 +83,9 @@ py -m netguard --help
 
 ### Exporting results
 
-Add `--output` to write every address-and-port result to a file. JSON is the default format:
+Use `--output` with a filename ending in `.json`, `.csv` or `.html`. For example, append `--output results.html` to the command above to save a single HTML file. The optional `--format json`, `--format csv` or `--format html` overrides the extension. Without a recognized extension, the default is JSON.
 
-```powershell
-py -m netguard authorized-host.example --ports 1-1024 --output scan-results.json
-```
-
-To export CSV instead:
-
-```powershell
-py -m netguard authorized-host.example --ports 1-1024 --output scan-results.csv --format csv
-```
-
-## Project Structure
-
-The repository is organized into the following directories and files:
-
-```text
-NetGuard/
-├── docs/
-│   ├── ARCHITECTURE.md
-│   └── USER_GUIDE.md
-├── netguard/
-│   ├── models/
-│   │   ├── __init__.py
-│   │   └── scan_result.py
-│   ├── scanner/
-│   │   ├── host_resolver.py
-│   │   └── port_scanner.py
-│   ├── __main__.py
-│   ├── cli.py
-│   └── gui.py
-├── tests/
-│   ├── test_cli.py
-│   ├── test_gui.py
-│   └── test_port_scanner.py
-├── .gitignore
-├── build_windows.ps1
-├── README.md
-├── requirements-build.txt
-├── requirements.txt
-└── run_gui.py
-```
+Use `py -m netguard --version` to check the installed version.
 
 ## Troubleshooting
 
