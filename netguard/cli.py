@@ -55,7 +55,7 @@ def main() -> None:
     parser.add_argument(
         "--output",
         metavar="PATH",
-        help="Export scan results to a JSON, CSV or HTML file",
+        help="Export scan results to a JSON, CSV, PDF or HTML file",
     )
     parser.add_argument(
         "--format",

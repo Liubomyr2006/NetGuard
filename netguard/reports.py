@@ -13,11 +13,11 @@ from typing import TextIO
 from . import __version__
 from .models import ScanResult, ScanState
 
-FORMATS = ("json", "csv", "html")
+FORMATS = ("json", "csv", "html", "pdf")
 FIELDS = ("host", "port", "state", "response_time", "error", "service")
 
 
-def _parse_row(row: dict) -> ScanResult:
+def parse_row(row: dict) -> ScanResult:
     if not isinstance(row, dict):
         raise ValueError("Expected an object")
     host = row.get("host")
@@ -36,9 +36,7 @@ def _parse_row(row: dict) -> ScanResult:
         if value is not None:
             if not isinstance(value, str) or "\x00" in value:
                 raise ValueError(f"Invalid {field}")
-            value.encode(
-                "utf-8"
-            )  # Reject unpaired surrogates before passing text to Tk.
+            value.encode("utf-8")
     return ScanResult(
         host,
         port,
@@ -61,7 +59,7 @@ def load_results(path: str | Path) -> list[ScanResult]:
     results = []
     for index, row in enumerate(rows, start=1):
         try:
-            results.append(_parse_row(row))
+            results.append(parse_row(row))
         except (ValueError, OverflowError) as exc:
             raise ValueError(f"Invalid result at row {index}") from exc
     return results
@@ -79,6 +77,11 @@ def export_results(
     """Replace the destination only after a complete report has been written."""
     if format_name not in FORMATS:
         raise ValueError(f"Unknown report format: {format_name}")
+    if format_name == "pdf":
+        export_table(
+            path, format_name, "TCP results", FIELDS, [scan_record(r) for r in results]
+        )
+        return
     destination = Path(path)
     temporary = None
     try:
@@ -92,10 +95,12 @@ def export_results(
                 writer = csv.writer(output)
                 writer.writerow(FIELDS)
                 for result in results:
-                    writer.writerow(_csv_cell(value) for value in _row(result).values())
+                    writer.writerow(
+                        _csv_cell(value) for value in scan_record(result).values()
+                    )
             else:
                 json.dump(
-                    [_row(item) for item in results],
+                    [scan_record(item) for item in results],
                     output,
                     ensure_ascii=False,
                     indent=2,
@@ -107,7 +112,7 @@ def export_results(
             temporary.unlink(missing_ok=True)
 
 
-def _row(result: ScanResult) -> dict:
+def scan_record(result: ScanResult) -> dict:
     row = {key: getattr(result, key) for key in FIELDS}
     row["state"] = result.state.value
     return row
@@ -169,3 +174,76 @@ def _write_html(output: TextIO, results: list[ScanResult]) -> None:
             f"<td>{escape(item.service or '')}</td><td>{escape(item.error or '')}</td></tr>\n"
         )
     output.write("</tbody></table></section></main></body></html>\n")
+
+
+def _pdf(path, markup):
+    try:
+        from PySide6.QtGui import QPageLayout, QPdfWriter, QTextDocument
+        from PySide6.QtWidgets import QApplication
+    except ImportError as exc:
+        raise ValueError("Install PySide6-Essentials for PDF support") from exc
+    app = QApplication.instance() or QApplication(
+        ["NetGuard", "-platform", "offscreen"]
+    )
+    writer = QPdfWriter(str(path))
+    writer.setResolution(96)
+    writer.setPageOrientation(QPageLayout.Orientation.Landscape)
+    doc = QTextDocument()
+    doc.setHtml(markup)
+    doc.print_(writer)
+    del writer
+    if not path.stat().st_size:
+        raise OSError("PDF writer failed")
+    return app
+
+
+def export_table(path, fmt, title, fields, rows):
+    """Export a table of records. Call PDF export on the Qt main thread."""
+    if fmt not in FORMATS:
+        raise ValueError(f"Unknown format: {fmt}")
+    destination = Path(path)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="", dir=destination.parent, delete=False
+        ) as output:
+            temp = Path(output.name)
+            if fmt == "json":
+                json.dump(rows, output, indent=2, ensure_ascii=False, allow_nan=False)
+            elif fmt == "csv":
+                writer = csv.writer(output)
+                writer.writerow(fields)
+                for row in rows:
+                    writer.writerow(_csv_cell(row.get(key)) for key in fields)
+            else:
+                headings = "".join(f"<th>{escape(key)}</th>" for key in fields)
+                body = []
+                for row in rows:
+                    cells = "".join(
+                        "<td>"
+                        + escape(
+                            str(row[key]) if row.get(key) is not None else ""
+                        ).replace("\n", "<br>")
+                        + "</td>"
+                        for key in fields
+                    )
+                    body.append(f"<tr>{cells}</tr>")
+                style = (
+                    _STYLE
+                    if fmt == "html"
+                    else "th { background:#e1ebff } td {font-size:10pt}"
+                )
+                markup = (
+                    f'<!doctype html><html><head><meta charset="utf-8"><title>{escape(title)}</title>'
+                    f"<style>{style}</style></head><body><main><small>NetGuard {__version__}</small>"
+                    f'<h1>{escape(title)}</h1><table width="100%" cellpadding="6">'
+                    f"<thead><tr>{headings}</tr></thead><tbody>{''.join(body)}</tbody></table></main></body></html>"
+                )
+                if fmt == "html":
+                    output.write(markup)
+        if fmt == "pdf":
+            _pdf(temp, markup)
+        temp.replace(destination)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
