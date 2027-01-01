@@ -1,6 +1,11 @@
 <div align="center">
 
-# 🛡️ NETGUARD
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/netguard-dark.svg">
+  <img src="docs/netguard.svg" width="106" height="106" alt="">
+</picture>
+
+# NetGuard
 
 ### Network Monitoring & Local Security Auditing
 
@@ -735,6 +740,6 @@ Independent developer focused on cybersecurity, Python development, network infr
 
 Built with Python & Qt.
 
-[Back to top](#️-netguard)
+[Back to top](#netguard)
 
 </div>

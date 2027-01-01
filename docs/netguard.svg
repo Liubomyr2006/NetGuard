@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
+  <title>NetGuard</title>
+  <g fill="#101116">
+    <path d="M5 137C48 66 112 32 166 36C241 40 290 94 287 156C205 89 106 49 5 137Z"/>
+    <path d="M315 183C272 254 208 288 154 284C79 280 30 226 33 164C115 231 214 271 315 183Z"/>
+    <circle cx="160" cy="160" r="37.5"/>
+  </g>
+</svg>
