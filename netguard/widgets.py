@@ -144,8 +144,10 @@ class Table(QTableView):
         self.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.setMinimumHeight(140)
 
+
     def fill(self, rows):
         self.values.replace(rows)
+
 
     def selected(self):
         return sorted(i.row() for i in self.selectionModel().selectedRows())
@@ -158,6 +160,7 @@ class Chart(QWidget):
         self.dark = True
         self.text = text
         self.setMinimumHeight(150)
+
 
     def paintEvent(self, event):
         p = QPainter(self)

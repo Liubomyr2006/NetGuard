@@ -23,6 +23,7 @@ class StorageTests(unittest.TestCase):
         self.db = History(self.folder / "history.db")
         self.addCleanup(self.db.close)
 
+
     def test_roundtrip_invalid_ranges_and_corrupt_toml(self):
         path = self.folder / "settings.toml"
         settings = Settings("light", "de", 3, 90, False)
@@ -36,6 +37,7 @@ class StorageTests(unittest.TestCase):
         with self.assertLogs(level="WARNING"):
             self.assertEqual(Settings.load(path), Settings())
 
+
     def test_retention_and_history(self):
         with patch("netguard.storage.time.time", return_value=1):
             self.db.save("audit", "older", [])
@@ -46,6 +48,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual([x[-1] for x in self.db.events()], ["newer"])
         self.assertEqual([x[-1] for x in self.db.list()], ["newer"])
         self.assertEqual(self.db.get(key), ("scan", [{"port": 22}]))
+
 
     def test_baseline_survives_restart_and_missing_checks(self):
         path = self.folder / "repeat.db"
@@ -60,16 +63,19 @@ class StorageTests(unittest.TestCase):
             [("firewall", "disabled", "Private", True)],
         )
 
+
     def test_compare_scans_ignores_response_time(self):
         row = {"host": "::1", "port": 12, "state": "open"}
         self.assertEqual(compare("scan", [row], [dict(row, response_time=0.22)]), [])
         self.assertEqual(len(compare("scan", [row], [dict(row, state="closed")])), 1)
         self.assertEqual(len(compare("scan", [row], [dict(row, host="127.0.0.1")])), 2)
 
+
     def test_compare_audits(self):
         rows = audit.findings({"updates": 2})
         changes = compare("audit", rows, audit.findings({"updates": 3}))
         self.assertEqual([x[0] for x in changes], ["updates"])
+
 
     def test_pdf_and_audit_exports(self):
         from PySide6.QtWidgets import QApplication
@@ -119,12 +125,14 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(result["startup"], ["foo [Temp/Downloads]"])
         self.assertEqual(audit.findings(result)[1]["status"], "review")
 
+
     def test_unavailable_never_reports_enabled(self):
         self.assertTrue(all(r["status"] == "unknown" for r in audit.findings({})))
         with patch("netguard.audit.powershell", return_value={"products": ["vendor"]}):
             self.assertEqual(
                 audit.findings(audit.windows_status())[1]["status"], "unknown"
             )
+
 
     def test_cached_update_check_is_offline(self):
         with (
@@ -133,6 +141,7 @@ class ProviderTests(unittest.TestCase):
         ):
             self.assertEqual(audit.pending_updates(), 5)
             self.assertIn("Online = $false", read.call_args.args[0])
+
 
     def test_linux_cached_updates(self):
         with (
@@ -145,11 +154,13 @@ class ProviderTests(unittest.TestCase):
         ):
             self.assertEqual(audit.pending_updates(), 1)
 
+
     def test_per_interface_rate_and_reset(self):
         sample = monitor.Traffic()
         self.assertIsNone(sample.update({"a": (12, 9)}, 1)[0][1])
         self.assertEqual(sample.update({"a": (22, 5)}, 3)[0][1:3], (5, 0))
         self.assertIsNone(sample.update({"b": (0, 0)}, 4)[0][1])
+
 
     def test_ipv6_and_process_access_denied(self):
         row = SimpleNamespace(
@@ -165,6 +176,7 @@ class ProviderTests(unittest.TestCase):
         ):
             rows = monitor.sockets()
         self.assertEqual(monitor.listeners(rows), ["[::1]:30 · ?"])
+
 
     def test_partial_failure_does_not_hide_other_data(self):
         with (

@@ -71,6 +71,7 @@ class Settings:
             logging.warning("Invalid settings, using defaults", exc_info=True)
             return cls()
 
+
     def save(self, path):
         content = "".join(
             f"{key} = {json.dumps(value)}\n" for key, value in asdict(self).items()
@@ -101,6 +102,7 @@ class History:
             CREATE INDEX IF NOT EXISTS events_time ON events(created);
         """)
 
+
     def save(self, kind, title, rows):
         with self.db:
             return self.db.execute(
@@ -108,10 +110,12 @@ class History:
                 (int(time.time()), kind, title, json.dumps(rows, ensure_ascii=False)),
             ).lastrowid
 
+
     def list(self):
         return self.db.execute(
             "SELECT id,created,kind,title FROM reports ORDER BY id DESC"
         ).fetchall()
+
 
     def get(self, key):
         row = self.db.execute(
@@ -121,6 +125,7 @@ class History:
             raise ValueError("Report no longer available")
         return row[0], json.loads(row[1])
 
+
     def event(self, category, message):
         with self.db:
             self.db.execute(
@@ -128,11 +133,13 @@ class History:
                 (int(time.time()), category, message),
             )
 
+
     def events(self, limit=500):
         return self.db.execute(
             "SELECT created,category,message FROM events ORDER BY id DESC LIMIT ?",
             (limit,),
         ).fetchall()
+
 
     def observe(self, name, value):
         if value is None:
@@ -149,6 +156,7 @@ class History:
             )
             return json.loads(old[0]) if old else None
 
+
     def prune(self, days):
         cutoff = int(time.time()) - days * 86400
         with self.db:
@@ -161,6 +169,7 @@ class History:
 
 
 def compare(kind, before, after):
+
 
     def index(rows):
         if kind == "scan":
@@ -175,6 +184,7 @@ def compare(kind, before, after):
         return {r["check"]: (r["status"], r["detail"]) for r in rows}
 
     left, right = index(before), index(after)
+
 
     def display(value):
         return " · ".join(str(item) for item in value if item) if value else "∅"

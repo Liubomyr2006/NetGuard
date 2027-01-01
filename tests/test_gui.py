@@ -19,6 +19,7 @@ class ParseScanOptionsTests(unittest.TestCase):
             ("lab.example.edu", 1, 1024, 1.0, 100),
         )
 
+
     def test_trims_whitespace_around_target(self):
         options = parse_scan_options(
             " 192.0.2.10 ",
@@ -33,6 +34,7 @@ class ParseScanOptionsTests(unittest.TestCase):
     def test_rejects_empty_target(self):
         with self.assertRaises(ValueError):
             parse_scan_options("", "1", "80", "1.0", "10")
+
 
     def test_rejects_target_lists_and_subnets(self):
         invalid_targets = (
@@ -64,6 +66,7 @@ class ParseScanOptionsTests(unittest.TestCase):
                         "1.0",
                         "10",
                     )
+
 
     def test_rejects_non_positive_or_non_finite_timeout(self):
         for timeout in ("0", "-1", "inf", "nan", "not-a-number"):

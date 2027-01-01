@@ -749,6 +749,7 @@ class NetGuardWindow(QMainWindow):
         self.events.fill(rows)
         self.recent.fill(rows[:5])
 
+
     def record(self, category, message, notify=False, refresh=True):
         self.history.event(category, message)
         if refresh:
@@ -757,6 +758,7 @@ class NetGuardWindow(QMainWindow):
             self.tray.showMessage(
                 "NetGuard · " + category, message, QSystemTrayIcon.Information, 8000
             )
+
 
     def build_prefs(self, col):
         t = self.t
@@ -804,6 +806,7 @@ class NetGuardWindow(QMainWindow):
         col.addWidget(path)
         col.addStretch()
 
+
     def save_settings(self):
         settings = Settings(
             ("dark", "light")[self.theme.currentIndex()],
@@ -819,15 +822,18 @@ class NetGuardWindow(QMainWindow):
         self.prune()
         self.status.setText(self.t["ok"])
 
+
     def prune(self):
         self.history.prune(self.settings.retention)
         self.load_history()
         self.load_events()
 
+
     def submit(self, name, fn, callback):
         if name in self.jobs:
             return
         self.jobs.add(name)
+
 
         def worker():
             try:
@@ -884,6 +890,7 @@ class NetGuardWindow(QMainWindow):
         if changed:
             self.render_scan()
 
+
     def closeEvent(self, event):
         self.cancel.set()
         for timer in (self.tick, self.refresh, self.cleanup, self.security):
@@ -899,6 +906,7 @@ def main():
     app.setApplicationName("NetGuard")
     app.setStyle("Fusion")
     app.setFont(QFont("Segoe UI" if sys.platform == "win32" else "DejaVu Sans", 10))
+
 
     def fail(kind, error, trace):
         log.error("Application error", exc_info=(kind, error, trace))

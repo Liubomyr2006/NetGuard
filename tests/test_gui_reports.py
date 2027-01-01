@@ -1,5 +1,3 @@
-"""Real Qt widgets, isolated from the user's desktop and data."""
-
 import os
 import tempfile
 import time
@@ -23,6 +21,7 @@ class WindowReportTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -34,6 +33,7 @@ class WindowReportTests(unittest.TestCase):
         self.addCleanup(self.window.close)
         self.row = ScanResult("::1", 22, ScanState.OPEN, 0.01, service="SSH")
 
+
     def complete(self):
         limit = time.monotonic() + 5
         while self.window.jobs and time.monotonic() < limit:
@@ -42,6 +42,7 @@ class WindowReportTests(unittest.TestCase):
             time.sleep(0.005)
         self.assertFalse(self.window.jobs)
 
+
     def load(self):
         with patch(
             "netguard.gui.QFileDialog.getOpenFileName",
@@ -49,6 +50,7 @@ class WindowReportTests(unittest.TestCase):
         ):
             self.window.open_btn.click()
             self.complete()
+
 
     def test_import_never_resolves_and_saves_history(self):
         export_results(self.path, "json", [self.row])
@@ -64,6 +66,7 @@ class WindowReportTests(unittest.TestCase):
         self.window.show_page(4)
         self.assertEqual(self.window.selected_report()[0], "scan")
 
+
     def test_invalid_file_keeps_previous_results(self):
         self.window.scan_rows = [self.row]
         self.path.write_text("[{}]", encoding="utf-8")
@@ -72,6 +75,7 @@ class WindowReportTests(unittest.TestCase):
         self.assertEqual(self.window.scan_rows, [self.row])
         self.assertTrue(self.window.export_btn.isEnabled())
         self.assertTrue(self.window.scan_button.isEnabled())
+
 
     def test_cancelled_results_can_be_saved_and_cleared(self):
         w = self.window
@@ -91,11 +95,13 @@ class WindowReportTests(unittest.TestCase):
         self.assertFalse(w.export_btn.isEnabled())
         self.assertEqual(w.scan_rows, [])
 
+
     def test_large_import_uses_model(self):
         export_results(self.path, "json", [self.row] * 1201)
         self.load()
         self.assertEqual(self.window.result_table.model().rowCount(), 1201)
         self.assertEqual(self.window.progress.value(), 100)
+
 
     def test_empty_file_resets_previous_results(self):
         self.window.scan_rows = [self.row]
@@ -103,6 +109,7 @@ class WindowReportTests(unittest.TestCase):
         self.load()
         self.assertFalse(self.window.scan_rows)
         self.assertFalse(self.window.export_btn.isEnabled())
+
 
     def test_language_after_restart_and_theme_persistence(self):
         w = self.window
@@ -125,6 +132,7 @@ class WindowReportTests(unittest.TestCase):
                 finally:
                     second.close()
 
+
     def test_all_pages_and_compact_layout(self):
         w = self.window
         for width in (740, 1250):
@@ -135,6 +143,7 @@ class WindowReportTests(unittest.TestCase):
                 self.assertEqual(w.stack.currentIndex(), i)
                 self.assertFalse(w.grab().isNull())
             self.assertEqual(w.rail.width(), 72 if width < 990 else 207)
+
 
     def test_traffic_rates_protocol_filter_and_missing_data(self):
         w = self.window
@@ -157,8 +166,10 @@ class WindowReportTests(unittest.TestCase):
         self.assertFalse(w.chart.points)
         self.assertFalse(w.connections.values.rows)
 
+
     def test_worker_progress_and_authorization(self):
         w = self.window
+
 
         def fake(*args, **kwargs):
             kwargs["progress_callback"](self.row)
@@ -180,6 +191,7 @@ class WindowReportTests(unittest.TestCase):
         self.assertEqual(w.scan_rows, [self.row])
         self.assertEqual(w.progress.value(), 100)
         self.assertTrue(w.export_btn.isEnabled())
+
 
     def test_audit_history_and_event_notifications(self):
         w = self.window

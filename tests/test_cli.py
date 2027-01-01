@@ -14,6 +14,7 @@ from netguard.models import ScanResult, ScanState
 
 class ResolveAddressesTests(unittest.TestCase):
 
+
     def test_trims_whitespace_from_target(self):
         records = [
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0)),
@@ -29,9 +30,11 @@ class ResolveAddressesTests(unittest.TestCase):
         )
         self.assertEqual(addresses, ["192.0.2.1"])
 
+
     def test_rejects_empty_target(self):
         with self.assertRaisesRegex(ValueError, "Host cannot be empty"):
             resolve_addresses("   ")
+
 
     def test_removes_duplicate_addresses(self):
         records = [
@@ -45,6 +48,7 @@ class ResolveAddressesTests(unittest.TestCase):
 
         self.assertEqual(addresses, ["192.0.2.1", "192.0.2.2"])
 
+
     def test_raises_value_error_for_dns_failure(self):
         with patch(
             "netguard.scanner.host_resolver.socket.getaddrinfo",
@@ -53,6 +57,7 @@ class ResolveAddressesTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Could not resolve target"):
                 resolve_addresses("invalid.example")
 
+
     def test_raises_value_error_when_dns_returns_no_addresses(self):
         with patch("netguard.scanner.host_resolver.socket.getaddrinfo", return_value=[]):
             with self.assertRaisesRegex(ValueError, "No IP addresses found"):
@@ -60,6 +65,7 @@ class ResolveAddressesTests(unittest.TestCase):
 
 
 class ExportResultsTests(unittest.TestCase):
+
 
     def setUp(self):
         self.results = [
@@ -77,6 +83,7 @@ class ExportResultsTests(unittest.TestCase):
             ),
         ]
 
+
     def test_exports_json_results(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "results.json"
@@ -89,6 +96,7 @@ class ExportResultsTests(unittest.TestCase):
         self.assertEqual(rows[0]["port"], 22)
         self.assertEqual(rows[0]["state"], "open")
         self.assertEqual(rows[0]["service"], "SSH")
+
 
     def test_exports_csv_results(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -106,6 +114,7 @@ class ExportResultsTests(unittest.TestCase):
 
 class MainTests(unittest.TestCase):
 
+
     def test_rejects_invalid_port_ranges(self):
         for port_range in ("wrong", "80-79", "0-80", "1-65536"):
             with self.subTest(port_range=port_range):
@@ -119,6 +128,7 @@ class MainTests(unittest.TestCase):
 
                 self.assertEqual(error.exception.code, 2)
                 self.assertIn("--ports", stderr.getvalue())
+
 
     def test_rejects_invalid_timeouts(self):
         for timeout in ("0", "-1", "inf", "nan"):
@@ -143,6 +153,7 @@ class MainTests(unittest.TestCase):
                     "--timeout must be a positive, finite number",
                     stderr.getvalue(),
                 )
+
 
     def test_logs_each_port_and_prints_sorted_open_summary(self):
         results = [
@@ -190,6 +201,7 @@ class MainTests(unittest.TestCase):
         self.assertIn("82/tcp: filtered", output)
         self.assertIn("83/tcp: error", output)
         self.assertIn("open ports: 80,443", output)
+
 
     def test_reports_when_no_ports_are_open(self):
         with (

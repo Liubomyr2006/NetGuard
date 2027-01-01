@@ -24,6 +24,7 @@ class Traffic:
         self.last = {}
         self.when = None
 
+
     def update(self, counters, now):
         elapsed = now - self.when if self.when is not None else 0
         rows = []
